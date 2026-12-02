@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DBF ヌル形成ビューア</title>
+<style>
+:root{
+  /* layout: 3D stage first, readouts beside it, controls under the readouts; prose last */
+  --bg:#f3f5f7;
+  --panel:#ffffff;
+  --ink:#16202b;
+  --ink-2:#5b6875;
+  --line:#d5dbe2;
+  --accent:#d9780a;
+  --by:#2f6fd6;
+  --el:#c23a86;
+  --gl:#cf3f38;
+  --warn-bg:#fdecd2;
+  --warn-ink:#8a4a00;
+  --ok-bg:#e2f1ea;
+  --ok-ink:#17613f;
+  --font-body:"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif;
+  --font-num:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#93a1b0;--line:#2b3744;
+    --accent:#f0a03c;--by:#6aa3f5;--el:#ee7fb8;--gl:#ff7b72;
+    --warn-bg:#4a3413;--warn-ink:#ffd08a;--ok-bg:#173a2b;--ok-ink:#8fdcb4;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#93a1b0;--line:#2b3744;
+  --accent:#f0a03c;--by:#6aa3f5;--el:#ee7fb8;--gl:#ff7b72;
+  --warn-bg:#4a3413;--warn-ink:#ffd08a;--ok-bg:#173a2b;--ok-ink:#8fdcb4;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:16px}
+header h1{font-size:20px;font-weight:600;margin:0;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--ink-2);font-size:13px;max-width:65ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:900px){.grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.stage{position:relative;height:360px;overflow:hidden;touch-action:none;cursor:grab}
+.stage:active{cursor:grabbing}
+@media (min-width:900px){.stage{height:540px}}
+.stage canvas{display:block;width:100%;height:100%}
+.lbl{position:absolute;left:0;top:0;font-size:12px;font-weight:500;padding:1px 6px;border-radius:4px;background:var(--panel);border:1px solid var(--line);white-space:nowrap;pointer-events:none;transform:translate(-50%,-50%)}
+.lbl.beam{color:var(--accent)}
+.lbl.by{color:var(--by)}
+.lbl.el{color:var(--el)}
+.lbl.glb{color:var(--gl);border-color:var(--gl)}
+.lbl.dim{color:var(--ink-2);font-weight:400}
+.hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--ink-2);pointer-events:none}
+.reset{position:absolute;right:10px;top:10px}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--ink-2)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.legend .bar{flex:1;min-width:120px;height:10px;border-radius:3px;background:linear-gradient(90deg,#33508f,#1f8a9a,#62c2a2,#f2c14e,#fff1bd)}
+.legend .num{font-family:var(--font-num)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);overflow:hidden}
+.tile{background:var(--panel);padding:12px 14px}
+.tile.wide{grid-column:1/-1}
+.tile .k{font-size:12px;color:var(--ink-2)}
+.tile .v{font-family:var(--font-num);font-size:21px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.3}
+.tile .v small{font-size:13px;font-weight:400;color:var(--ink-2)}
+.pill{display:inline-block;font-family:var(--font-body);font-size:13px;font-weight:500;padding:2px 10px;border-radius:999px;background:var(--ok-bg);color:var(--ok-ink)}
+.pill.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.ctrl{padding:14px;display:flex;flex-direction:column;gap:14px}
+.ctrl h2{font-size:13px;font-weight:600;margin:0;color:var(--ink-2)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+.row label{font-size:14px;display:flex;align-items:center;gap:6px}
+.row output{font-family:var(--font-num);font-size:14px;font-variant-numeric:tabular-nums;min-width:5ch;text-align:right}
+.row input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--accent);height:28px}
+.row[hidden]{display:none}
+.sub{font-size:14px;margin-bottom:6px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block;flex:none}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:500}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
+.chk input{width:18px;height:18px;accent-color:var(--gl);margin:0}
+hr{border:0;border-top:1px solid var(--line);margin:0;width:100%}
+.plotcard{padding:12px 14px}
+.plotcard h2{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--ink-2)}
+.plot{width:100%;height:200px}
+.plot canvas{display:block;width:100%;height:100%}
+.plots2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:620px){.plots2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gllist{margin:0;padding:0;list-style:none;font-family:var(--font-num);font-size:13px;font-variant-numeric:tabular-nums}
+.gllist li{padding:2px 0}
+.prose{display:flex;flex-direction:column;gap:18px;max-width:68ch}
+.prose h2{font-size:17px;font-weight:600;margin:0}
+.prose h3{font-size:15px;font-weight:600;margin:0 0 4px}
+.prose p{margin:0}
+.prose p+p{margin-top:8px}
+.prose ul{margin:4px 0 0;padding-left:1.2em}
+.prose li{margin:2px 0}
+.eq{font-family:var(--font-num);font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:8px 0;overflow-x:auto;white-space:nowrap}
+.note{font-size:13px;color:var(--ink-2);margin:0;max-width:65ch}
+.err{padding:24px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>DBF ヌル形成ビューア</h1>
+    <p>妨害波の来る方向を置くと、デジタルビームフォーミングの重みが変わり、受信パターンのその方向に深い谷（ヌル）ができる様子を確かめます。</p>
+  </header>
+
+  <div class="grid">
+    <div class="main">
+      <div class="card">
+        <div class="stage" id="stage" aria-label="受信ビームパターンの3D表示。ドラッグで回転、ピンチまたはホイールで拡大縮小">
+          <button class="reset" type="button">視点を戻す</button>
+          <div class="hint">ドラッグで回転・ピンチ／ホイールで拡大</div>
+        </div>
+        <div class="legend"><span class="num" id="lg-min">−50 dB</span><div class="bar"></div><span class="num">0 dB</span></div>
+      </div>
+      <div class="card plotcard">
+        <h2>主ビームの EL で切った断面（BY 方向）</h2>
+        <div class="plot" id="p-cut"><canvas role="img" aria-label="BY 方向の断面。ヌル形成の前と後のパターンを重ねて表示"></canvas></div>
+        <div class="legend" style="border-top:0;padding:6px 0 0">
+          <span><span class="sw" style="background:var(--accent)"></span>ヌル形成あり</span>
+          <span><span class="sw" style="background:var(--ink-2)"></span>なし（破線）</span>
+          <span><span class="sw" style="background:var(--gl)"></span>妨害の方向（この断面の上にあるもの）</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card tiles" aria-live="polite">
+        <div class="tile"><div class="k">信号対（妨害＋雑音）　なし</div><div class="v"><span id="o-sq">–</span><small> dB</small></div></div>
+        <div class="tile"><div class="k">信号対（妨害＋雑音）　あり</div><div class="v"><span id="o-sa">–</span><small> dB</small></div></div>
+        <div class="tile"><div class="k">ヌル形成による改善</div><div class="v"><span id="o-imp">–</span><small> dB</small></div></div>
+        <div class="tile"><div class="k">使った自由度</div><div class="v"><span id="o-dof">–</span></div></div>
+        <div class="tile wide"><div class="k">妨害方向の利得（なし → あり、主ビームのピーク比）</div><ul class="gllist" id="o-jl"><li>妨害なし</li></ul></div>
+      </div>
+
+      <div class="card ctrl">
+        <h2>ヌル形成</h2>
+        <div class="seg" id="seg-on">
+          <button type="button" data-on="1" aria-pressed="true">あり</button>
+          <button type="button" data-on="0" aria-pressed="false">なし（ふつうのビーム）</button>
+        </div>
+        <div>
+          <div class="sub">試してみる</div>
+          <div class="seg" id="seg-p">
+            <button type="button" data-p="one">サイドローブに 1 つ</button>
+            <button type="button" data-p="three">3 つ同時</button>
+            <button type="button" data-p="main">主ビームのすぐ横</button>
+          </div>
+        </div>
+        <hr>
+        <h2>主ビーム</h2>
+        <div class="row"><label for="by"><span class="sw" style="background:var(--accent)"></span>BY（方位）</label><output id="v-by" for="by"></output><input id="by" type="range" min="-60" max="60" step="1"></div>
+        <div class="row"><label for="el"><span class="sw" style="background:var(--accent)"></span>EL（仰角）</label><output id="v-el" for="el"></output><input id="el" type="range" min="-60" max="60" step="1"></div>
+        <hr>
+        <h2>妨害</h2>
+        <div class="row"><label for="jnr">妨害の強さ（素子 1 つでの妨害対雑音）</label><output id="v-jnr" for="jnr"></output><input id="jnr" type="range" min="-40" max="60" step="1"></div>
+        <label class="chk"><input type="checkbox" id="j0on">妨害 1</label>
+        <div class="row"><label for="j0by">BY</label><output id="v-j0by" for="j0by"></output><input id="j0by" type="range" min="-80" max="80" step="0.5"></div>
+        <div class="row"><label for="j0el">EL</label><output id="v-j0el" for="j0el"></output><input id="j0el" type="range" min="-80" max="80" step="0.5"></div>
+        <label class="chk"><input type="checkbox" id="j1on">妨害 2</label>
+        <div class="row"><label for="j1by">BY</label><output id="v-j1by" for="j1by"></output><input id="j1by" type="range" min="-80" max="80" step="0.5"></div>
+        <div class="row"><label for="j1el">EL</label><output id="v-j1el" for="j1el"></output><input id="j1el" type="range" min="-80" max="80" step="0.5"></div>
+        <label class="chk"><input type="checkbox" id="j2on">妨害 3</label>
+        <div class="row"><label for="j2by">BY</label><output id="v-j2by" for="j2by"></output><input id="j2by" type="range" min="-80" max="80" step="0.5"></div>
+        <div class="row"><label for="j2el">EL</label><output id="v-j2el" for="j2el"></output><input id="j2el" type="range" min="-80" max="80" step="0.5"></div>
+        <hr>
+        <h2>アンテナ面（素子間隔 0.5 λ）</h2>
+        <div class="row"><label for="nx">水平方向の素子数</label><output id="v-nx" for="nx"></output><input id="nx" type="range" min="4" max="32" step="1"></div>
+        <div class="row"><label for="ny">垂直方向の素子数</label><output id="v-ny" for="ny"></output><input id="ny" type="range" min="4" max="32" step="1"></div>
+        <div>
+          <div class="sub">表示ダイナミックレンジ</div>
+          <div class="seg" id="seg-dr">
+            <button type="button" data-dr="40" aria-pressed="false">40 dB</button>
+            <button type="button" data-dr="50" aria-pressed="true">50 dB</button>
+            <button type="button" data-dr="60" aria-pressed="false">60 dB</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="prose">
+    <h2>デジタルビームフォーミングとヌル形成</h2>
+    <div>
+      <h3>ビームを、受信したあとで作る</h3>
+      <p>ふつうのフェーズドアレイは、素子ごとの移相器で位相をそろえてから 1 本に足し合わせます。足した時点でビームの形は決まっていて、あとから変えられません。デジタルビームフォーミング（DBF）は、素子（またはサブアレイ）ごとに受信して数値にし、足し合わせを計算機の中で行います。同じ受信データから、向きの違うビームを同時に何本も作れますし、重みを変えてビームの形を作り直すこともできます。</p>
+    </div>
+    <div>
+      <h3>ヌル形成は「妨害に向けたビームを引き算する」</h3>
+      <p>妨害波は、主ビームのサイドローブから入ってきます。そこで、妨害の方向に向けたビームをもう 1 本作り、ちょうど打ち消す大きさで主ビームから引きます。すると妨害の方向だけ応答が 0 に近づきます。妨害が K 個あるときは次の形になります。</p>
+      <div class="eq">パターン(u, v) = B(u − u<sub>0</sub>, v − v<sub>0</sub>) − Σ<sub>k</sub> c<sub>k</sub>·B(u − u<sub>k</sub>, v − v<sub>k</sub>)</div>
+      <p>B は重み付けなしのビームの形、(u<sub>0</sub>, v<sub>0</sub>) は主ビームの向き、(u<sub>k</sub>, v<sub>k</sub>) は妨害の向きです。係数 c<sub>k</sub> は、出力の妨害と雑音の合計がいちばん小さくなるように決めます。式で書くと重みは w = R<sup>−1</sup>s で、R は素子間の妨害と雑音の共分散行列、s は主ビームの向きの位相の並びです。この画面は、その計算をそのまま行っています。</p>
+    </div>
+    <div>
+      <h3>妨害が強いほど、ヌルは深くなる</h3>
+      <p>重みは、妨害と雑音の合計を減らすように決まります。妨害が雑音にうもれるほど弱ければ、打ち消しても得がないので、パターンはほとんど変わりません。妨害が強いほど、打ち消す価値が上がり、ヌルは深くなります。「妨害の強さ」をいちばん左から上げていくと、谷が少しずつ深くなるのが断面でわかります。素子 1 つでは雑音より弱い妨害でも、全素子を足し合わせると雑音より上に出てくるので、ヌルは早めにでき始めます。</p>
+    </div>
+    <div>
+      <h3>自由度は素子の数で決まる</h3>
+      <p>独立に打ち消せる妨害の数は、多くても「重みの数 − 1」です。1 つは主ビームを目標に向けるために使うからです。素子が多いアレイでは余裕がありますが、サブアレイにまとめてから数値にする構成では、重みの数はサブアレイの数になり、同時に扱える妨害の数も減ります。</p>
+    </div>
+    <div>
+      <h3>主ビームの中の妨害は、ただでは消せない</h3>
+      <p>「主ビームのすぐ横」を押すと、妨害が主ビームの幅の中に入ります。ヌルは作れますが、主ビームが削られ、ピークが下がり、形もゆがみます。目標の信号も一緒に弱まるので、改善量は小さくなります。ビームのピークがずれるため、角度の測定にも誤差が出ます。サイドローブの妨害はよく消せるが、主ビームの妨害は苦手、というのが基本です。</p>
+    </div>
+    <div>
+      <h3>実際に効いてくる制約</h3>
+      <ul>
+        <li>妨害の方向は教えてもらえないので、受信データから共分散を推定する。推定に使うデータの数が足りないと、ヌルが浅くなり、サイドローブが荒れる</li>
+        <li>推定に使うデータに目標の信号が混ざると、目標まで打ち消してしまう</li>
+        <li>素子ごとの振幅と位相のずれが、作れるヌルの深さの上限になる</li>
+        <li>帯域が広いと、周波数によってヌルの方向がずれる。周波数ごとに重みを変える必要が出る</li>
+      </ul>
+    </div>
+  </section>
+
+  <p class="note">補足：角度の定義は 3D ビームビューアと同じで、アンテナ背面から法線方向を見て BY は右が正、EL は上が正です。受信パターンで、0 dB はヌル形成なしのときのピーク、素子パターンは cos θ です。妨害の方向と強さを正確に知っている理想の場合を計算しています。数値は説明用に置いたもので、実在の装置の値ではありません。もとにした資料：Radar Handbook 第3版 第24章（電子防護）、第13章（フェーズドアレイ）。</p>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+var DEG=Math.PI/180;
+function $(id){return document.getElementById(id);}
+function tk(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+var STOPS=[[0x33,0x50,0x8f],[0x1f,0x8a,0x9a],[0x62,0xc2,0xa2],[0xf2,0xc1,0x4e],[0xff,0xf1,0xbd]];
+function ramp(t,out,o){var x=t*(STOPS.length-1),i=Math.min(x|0,STOPS.length-2),f=x-i,a=STOPS[i],b=STOPS[i+1];
+  out[o]=(a[0]+(b[0]-a[0])*f)/255;out[o+1]=(a[1]+(b[1]-a[1])*f)/255;out[o+2]=(a[2]+(b[2]-a[2])*f)/255;}
+
+function Stage3D(stage,home,target){
+  if(!window.THREE){stage.innerHTML='<div class="err">3D描画の部品（three.min.js）を読み込めませんでした。このファイルと同じフォルダに three.min.js があるか確かめてください。</div>';return null;}
+  var renderer;
+  try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}
+  catch(e){stage.innerHTML='<div class="err">このブラウザでは WebGL が使えないため、3D表示ができません。</div>';return null;}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  stage.insertBefore(renderer.domElement,stage.firstChild);
+  var scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(40,1,0.05,200);
+  scene.add(new THREE.AmbientLight(0xffffff,0.72));
+  var sun=new THREE.DirectionalLight(0xffffff,0.45);scene.add(sun);
+  var cam={th:home.th,ph:home.ph,dist:home.dist},labels=[],dirty=true,sw=1,sh=1,tmp=new THREE.Vector3();
+  function resize(){sw=stage.clientWidth;sh=stage.clientHeight;if(!sw||!sh)return;renderer.setSize(sw,sh,false);camera.aspect=sw/sh;camera.updateProjectionMatrix();dirty=true;}
+  function frame(){
+    requestAnimationFrame(frame);if(!dirty)return;dirty=false;
+    var sp=Math.sin(cam.ph);
+    camera.position.set(target.x+cam.dist*sp*Math.sin(cam.th),target.y+cam.dist*Math.cos(cam.ph),target.z+cam.dist*sp*Math.cos(cam.th));
+    camera.lookAt(target);sun.position.copy(camera.position);
+    renderer.render(scene,camera);
+    for(var i=0;i<labels.length;i++){var L=labels[i],ok=false;
+      if(L.show){tmp.copy(L.pos).project(camera);var x=(tmp.x+1)/2*sw,y=(1-tmp.y)/2*sh;ok=tmp.z<1&&x>16&&x<sw-16&&y>12&&y<sh-12;
+        L.el.style.transform='translate(-50%,-50%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';}
+      L.el.style.visibility=ok?'visible':'hidden';}
+  }
+  var pts={},pinch=0;
+  stage.addEventListener('pointerdown',function(e){if(e.target.tagName==='BUTTON')return;pts[e.pointerId]={x:e.clientX,y:e.clientY};try{stage.setPointerCapture(e.pointerId);}catch(_){ }});
+  stage.addEventListener('pointermove',function(e){var p=pts[e.pointerId];if(!p)return;var ids=Object.keys(pts);
+    if(ids.length===1){cam.th-=(e.clientX-p.x)*0.008;cam.ph=Math.min(Math.max(cam.ph-(e.clientY-p.y)*0.008,0.08),Math.PI-0.08);}
+    p.x=e.clientX;p.y=e.clientY;
+    if(ids.length===2){var a=pts[ids[0]],b=pts[ids[1]],dd=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)cam.dist=Math.min(Math.max(cam.dist*pinch/dd,home.dist*0.4),home.dist*2.5);pinch=dd;}
+    dirty=true;});
+  function up(e){delete pts[e.pointerId];pinch=0;}
+  stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+  stage.addEventListener('wheel',function(e){e.preventDefault();cam.dist=Math.min(Math.max(cam.dist*Math.exp(e.deltaY*0.001),home.dist*0.4),home.dist*2.5);dirty=true;},{passive:false});
+  var rb=stage.querySelector('.reset');if(rb)rb.addEventListener('click',function(){cam.th=home.th;cam.ph=home.ph;cam.dist=home.dist;dirty=true;});
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);else window.addEventListener('resize',resize);
+  resize();frame();
+  return {
+    scene:scene,camera:camera,
+    redraw:function(){dirty=true;},
+    label:function(text,cls){var d=document.createElement('div');d.className='lbl '+(cls||'');d.textContent=text;stage.appendChild(d);
+      var L={el:d,pos:new THREE.Vector3(),show:true};labels.push(L);return L;},
+    line:function(color,dashed,opacity){
+      var m=dashed?new THREE.LineDashedMaterial({color:color,dashSize:0.06,gapSize:0.04}):new THREE.LineBasicMaterial({color:color});
+      if(opacity){m.transparent=true;m.opacity=opacity;}
+      var l=new THREE.Line(new THREE.BufferGeometry(),m);l.frustumCulled=false;scene.add(l);
+      l.set=function(p){l.geometry.setFromPoints(p);if(dashed)l.computeLineDistances();};return l;}
+  };
+}
+
+/* small line chart on a canvas inside the element #id */
+function plot(id,series,o){
+  var box=$(id),cv=box.querySelector('canvas'),w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  var c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  var ml=46,mr=10,mt=16,mb=36,pw=w-ml-mr,ph=h-mt-mb;
+  function X(x){return ml+(x-o.xmin)/(o.xmax-o.xmin)*pw;}
+  function Y(y){return mt+(o.ymax-y)/(o.ymax-o.ymin)*ph;}
+  var font=tk('--font-body')||'sans-serif';
+  c.font='11px '+font;c.lineWidth=1;c.strokeStyle=tk('--line');c.fillStyle=tk('--ink-2');
+  c.textAlign='right';c.textBaseline='middle';
+  o.yt.forEach(function(v){c.beginPath();c.moveTo(ml,Y(v));c.lineTo(w-mr,Y(v));c.stroke();c.fillText(o.yf?o.yf(v):String(v),ml-6,Y(v));});
+  c.textAlign='center';c.textBaseline='top';
+  o.xt.forEach(function(v){c.beginPath();c.moveTo(X(v),mt+ph);c.lineTo(X(v),mt+ph+4);c.stroke();c.fillText(o.xf?o.xf(v):String(v),X(v),mt+ph+6);});
+  c.fillText(o.xlabel,ml+pw/2,h-14);
+  (o.marks||[]).forEach(function(m){c.strokeStyle=tk(m.color);c.fillStyle=tk(m.color);c.setLineDash([4,3]);c.beginPath();c.moveTo(X(m.x),mt);c.lineTo(X(m.x),mt+ph);c.stroke();c.setLineDash([]);
+    c.textBaseline='bottom';c.fillText(m.label,Math.min(Math.max(X(m.x),ml+16),w-mr-16),mt-2);c.textBaseline='top';});
+  c.save();c.beginPath();c.rect(ml,mt,pw,ph);c.clip();c.lineJoin='round';
+  series.forEach(function(s){c.beginPath();c.strokeStyle=tk(s.color);c.lineWidth=s.width||1.8;c.setLineDash(s.dash||[]);
+    for(var i=0;i<s.x.length;i++){var y=Y(Math.max(s.y[i],o.ymin-(o.ymax-o.ymin)*0.1)),x=X(s.x[i]);if(i)c.lineTo(x,y);else c.moveTo(x,y);}
+    c.stroke();});
+  c.restore();c.setLineDash([]);
+}
+function watchPlots(ids,fn){
+  if(window.ResizeObserver){var ro=new ResizeObserver(fn);ids.forEach(function(i){ro.observe($(i));});}
+  var mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',fn);
+}
+/* slider bound to S[key]; returns a setter used by presets */
+function bindSlider(id,S,key,fmt,cb){var el=$(id),out=$('v-'+id);
+  function show(){out.textContent=fmt(S[key]);}
+  el.addEventListener('input',function(){S[key]=parseFloat(el.value);show();cb();});
+  el.value=S[key];show();
+  return function(v){S[key]=v;el.value=v;show();};}
+function bindSeg(id,attr,cb){var box=$(id);
+  function press(v){Array.prototype.forEach.call(box.children,function(c){c.setAttribute('aria-pressed',c.getAttribute(attr)===String(v)?'true':'false');});}
+  box.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var v=b.getAttribute(attr);press(v);cb(v);});
+  return press;}
+function sgn(v,d){var a=Math.abs(v).toFixed(d);return (v<0&&parseFloat(a)!==0?'−':'')+a;}
+(function(){
+  var st=Stage3D($('stage'),{th:Math.PI+0.55,ph:62*DEG,dist:5.2},new THREE.Vector3(0,0.1,0.75));if(!st)return;
+  var scene=st.scene,R=1.5,GREY=0x8a94a0,D=0.5;
+  var S={by:0,el:0,nx:16,ny:8,jnr:40,on:true,dr:50,j:[{on:true,by:-35,el:0},{on:false,by:25,el:0},{on:false,by:50,el:20}]};
+  function dir(az,el,r){var ce=Math.cos(el);return new THREE.Vector3(-r*ce*Math.sin(az),r*Math.sin(el),r*ce*Math.cos(az));}
+
+  var NA=181,NE=181,NV=NA*NE;
+  var U=new Float32Array(NV),V=new Float32Array(NV),C=new Float32Array(NV),DX=new Float32Array(NV),DY=new Float32Array(NV),DZ=new Float32Array(NV);
+  (function(){var k=0;for(var i=0;i<NA;i++){var az=(i-90)*DEG;for(var j=0;j<NE;j++){var el=(j-90)*DEG,ce=Math.cos(el);
+    U[k]=ce*Math.sin(az);V[k]=Math.sin(el);C[k]=Math.max(ce*Math.cos(az),0);DX[k]=-U[k];DY[k]=V[k];DZ[k]=ce*Math.cos(az);k++;}}})();
+  var pos=new Float32Array(NV*3),col=new Float32Array(NV*3),idx=new Uint32Array((NA-1)*(NE-1)*6);
+  (function(){var t=0;for(var i=0;i<NA-1;i++){for(var j=0;j<NE-1;j++){var a=i*NE+j,b=(i+1)*NE+j,c=b+1,d=a+1;idx[t++]=a;idx[t++]=b;idx[t++]=c;idx[t++]=a;idx[t++]=c;idx[t++]=d;}}})();
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setIndex(new THREE.BufferAttribute(idx,1));
+  var mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));mesh.frustumCulled=false;scene.add(mesh);
+
+  st.line(GREY,true).set([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,1.85)]);
+  (function(){var p=[],q=[],i;for(i=-90;i<=90;i+=3){p.push(dir(i*DEG,0,1.6));q.push(dir(0,i*DEG,1.6));}st.line(GREY,false).set(p);st.line(GREY,false).set(q);})();
+  var beamLine=st.line(0xe58a1a,false),jl=[st.line(0xe0524a,false),st.line(0xe0524a,false),st.line(0xe0524a,false)];
+  var panel=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({color:0x5d6b7a,side:THREE.DoubleSide,transparent:true,opacity:0.85}));scene.add(panel);
+  var tN=st.label('法線','dim'),tB=st.label('主ビーム','beam'),tJ=[st.label('妨害 1','glb'),st.label('妨害 2','glb'),st.label('妨害 3','glb')];
+  tN.pos.set(0,0,1.95);
+
+  /* Dirichlet kernel of an N-element line with spacing D (in wavelengths), centred on the origin */
+  function dk(N,psi){var x=Math.PI*D*psi,den=Math.sin(x);if(Math.abs(den)<1e-9)return N*Math.cos(N*x)/Math.cos(x);return Math.sin(N*x)/den;}
+  function B(du,dv){return dk(S.nx,du)*dk(S.ny,dv);}
+  function solve(A,b){var n=b.length,i,j,k;A=A.map(function(r){return r.slice();});b=b.slice();
+    for(i=0;i<n;i++){var p=i;for(k=i+1;k<n;k++)if(Math.abs(A[k][i])>Math.abs(A[p][i]))p=k;
+      var t=A[i];A[i]=A[p];A[p]=t;var tb=b[i];b[i]=b[p];b[p]=tb;
+      for(k=i+1;k<n;k++){var f=A[k][i]/A[i][i];for(j=i;j<n;j++)A[k][j]-=f*A[i][j];b[k]-=f*b[i];}}
+    var x=new Array(n);for(i=n-1;i>=0;i--){var s=b[i];for(j=i+1;j<n;j++)s-=A[i][j]*x[j];x[i]=s/A[i][i];}return x;}
+
+  var cutX=[],cutQ=[],cutA=[];for(var ci=0;ci<=360;ci++)cutX.push(-90+ci*0.5);
+  function uv(by,el){return [Math.cos(el*DEG)*Math.sin(by*DEG),Math.sin(el*DEG)];}
+  function fmtDb(p){return p<1e-20?'−200 以下':sgn(10*Math.log10(p),1);}
+
+  function update(){
+    var N=S.nx*S.ny,b0=uv(S.by,S.el),u0=b0[0],v0=b0[1],J=Math.pow(10,S.jnr/10);
+    var act=[],k,m;for(k=0;k<3;k++)if(S.j[k].on){var q=uv(S.j[k].by,S.j[k].el);act.push({u:q[0],v:q[1],i:k});}
+    var K=act.length,g=[],G=[],c=[];
+    for(k=0;k<K;k++){g.push(B(act[k].u-u0,act[k].v-v0));G.push([]);for(m=0;m<K;m++)G[k].push(B(act[k].u-act[m].u,act[k].v-act[m].v)+(k===m?1/J:0));}
+    if(K)c=solve(G,g);
+    function P(u,v,ad){var p=B(u-u0,v-v0);if(ad)for(var t=0;t<K;t++)p-=c[t]*B(u-act[t].u,v-act[t].v);return p;}
+    var ad=S.on&&K>0,dr=S.dr,N2=N*N;
+    for(var i=0,o=0;i<NV;i++,o+=3){var p=P(U[i],V[i],ad),t=(10*Math.log10(p*p/N2*C[i]+1e-14)+dr)/dr;if(t<0)t=0;if(t>1)t=1;
+      var r=t*R;pos[o]=DX[i]*r;pos[o+1]=DY[i]*r;pos[o+2]=DZ[i]*r;ramp(t,col,o);}
+    geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals();
+
+    var W=S.nx*D,H=S.ny*D,sc=0.5/Math.max(W,H);panel.scale.set(W*sc,H*sc,1);
+    var tip=dir(S.by*DEG,S.el*DEG,1.85);beamLine.set([new THREE.Vector3(),tip]);tB.pos.copy(tip).multiplyScalar(1.06);
+    for(k=0;k<3;k++){var jj=S.j[k];jl[k].visible=jj.on;tJ[k].show=jj.on;if(jj.on){var e=dir(jj.by*DEG,jj.el*DEG,1.85);jl[k].set([new THREE.Vector3(),e]);tJ[k].pos.copy(e).multiplyScalar(1.06);}}
+
+    var gc=0,ig=0;for(k=0;k<K;k++){gc+=g[k]*c[k];ig+=J*g[k]*g[k];}
+    var sq=10*Math.log10(N/(N+ig)),sa=10*Math.log10(Math.max(N-gc,1e-12)/N),shown=ad?sa:sq;
+    $('o-sq').textContent=sgn(sq,1);$('o-sa').textContent=K?sgn(sa,1):sgn(0,1);$('o-imp').textContent=sgn(K?sa-sq:0,1);
+    $('o-dof').textContent=K+' / '+(N-1);
+    var html='';for(k=0;k<K;k++){var pq=P(act[k].u,act[k].v,false),pa=P(act[k].u,act[k].v,true);
+      html+='<li>妨害 '+(act[k].i+1)+'：'+fmtDb(pq*pq/N2)+' → '+fmtDb(pa*pa/N2)+' dB</li>';}
+    $('o-jl').innerHTML=html||'<li>妨害なし</li>';
+
+    cutQ.length=0;cutA.length=0;var ce=Math.cos(S.el*DEG);
+    for(var x=0;x<cutX.length;x++){var az=cutX[x]*DEG,u=ce*Math.sin(az),cc=Math.max(ce*Math.cos(az),0),a=P(u,v0,false),bb=P(u,v0,ad);
+      cutQ.push(10*Math.log10(a*a/N2*cc+1e-14));cutA.push(10*Math.log10(bb*bb/N2*cc+1e-14));}
+    drawCut();st.redraw();
+  }
+  function drawCut(){
+    var marks=[];S.j.forEach(function(j,k){if(j.on&&Math.abs(j.el-S.el)<=1)marks.push({x:j.by,color:'--gl',label:'妨害 '+(k+1)});});
+    plot('p-cut',[{x:cutX,y:cutQ,color:'--ink-2',dash:[5,4],width:1.3},{x:cutX,y:cutA,color:'--accent',width:2}],
+      {xmin:-90,xmax:90,ymin:-80,ymax:0,xt:[-90,-60,-30,0,30,60,90],yt:[0,-20,-40,-60,-80],xlabel:'BY（度）',
+       xf:function(v){return sgn(v,0);},yf:function(v){return sgn(v,0)+' dB';},marks:marks});
+  }
+
+  var deg=function(v){return sgn(v,0)+'°';},deg1=function(v){return sgn(v,1)+'°';},num=function(v){return String(v);};
+  var set={by:bindSlider('by',S,'by',deg,update),el:bindSlider('el',S,'el',deg,update),nx:bindSlider('nx',S,'nx',num,update),ny:bindSlider('ny',S,'ny',num,update),
+    jnr:bindSlider('jnr',S,'jnr',function(v){return sgn(v,0)+' dB';},update)};
+  var setJ=[];[0,1,2].forEach(function(k){var j=S.j[k],cb=$('j'+k+'on');cb.checked=j.on;cb.addEventListener('change',function(){j.on=cb.checked;update();});
+    setJ.push({on:function(v){j.on=v;cb.checked=v;},by:bindSlider('j'+k+'by',j,'by',deg1,update),el:bindSlider('j'+k+'el',j,'el',deg1,update)});});
+  var pressOn=bindSeg('seg-on','data-on',function(v){S.on=v==='1';update();});
+  bindSeg('seg-dr','data-dr',function(v){S.dr=parseInt(v,10);$('lg-min').textContent='−'+v+' dB';update();});
+  function preset(by,el,list){set.by(by);set.el(el);list.forEach(function(p,k){setJ[k].on(p[0]);setJ[k].by(p[1]);setJ[k].el(p[2]);});S.on=true;pressOn(1);update();}
+  $('seg-p').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var p=b.getAttribute('data-p');
+    if(p==='one')preset(0,0,[[true,-35,0],[false,25,0],[false,50,20]]);
+    if(p==='three')preset(0,0,[[true,-35,0],[true,25,0],[true,50,20]]);
+    if(p==='main')preset(0,0,[[true,4,0],[false,25,0],[false,50,20]]);});
+  watchPlots(['p-cut'],drawCut);
+  update();
+})();
+</script>
+</body>
+</html>

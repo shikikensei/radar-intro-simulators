@@ -1,6 +1,6 @@
 # レーダ 入門シミュレータ
 
-レーダの基本的なしくみを、ブラウザの中で手を動かしながら学ぶ教材です。1 回ぶんが 1 つの HTML ファイルで、ダウンロードして開くだけで動きます。通信は使っていません。外部のライブラリは、番外の 3D ビームビューアが同梱の three.js を使うだけです。
+レーダの基本的なしくみを、ブラウザの中で手を動かしながら学ぶ教材です。1 回ぶんが 1 つの HTML ファイルで、ダウンロードして開くだけで動きます。通信は使っていません。外部のライブラリは、番外のビューア（4 本）が同梱の three.js を使うだけです。
 
 > **公開前に直すところ**（このファイルは下書きです）
 > - 下の「見る」の URL を、実際のものに置き換える。
@@ -70,6 +70,9 @@ Chrome と Edge を想定しています（確認は Chrome で行いました�
 | ファイル | 内容 | 備考 |
 |---|---|---|
 | `beam-3d-viewer/index.html` | フェーズドアレイ 3D ビームビューア（平面アレイのビームを立体で表示。素子数・素子間隔・重み付けを変えて、3 dB 幅・走査損失・グレーティングローブを確かめる） | 描画に [three.js](https://threejs.org/) r128（MIT ライセンス）を使う。同じフォルダの `three.min.js` を読むので、通信は不要 |
+| `bistatic-viewer/index.html` | バイスタティック幾何ビューア（送信と受信を離したときの、距離和が一定の回転楕円体と、S/N が等しいカッシーニの卵形を立体で表示） | 描画に [three.js](https://threejs.org/) r128（MIT ライセンス）を使う。同じフォルダの `three.min.js` を読むので、通信は不要 |
+| `dbf-null-viewer/index.html` | DBF ヌル形成ビューア（妨害の方向を置くと、受信パターンにヌルができる様子を、立体と断面で表示） | 描画に [three.js](https://threejs.org/) r128（MIT ライセンス）を使う。同じフォルダの `three.min.js` を読むので、通信は不要 |
+| `ambiguity-3d-viewer/index.html` | あいまいさ関数 3D ビューア（単純パルス・チャープ・バーカー符号 13・パルス列の、遅延とドップラに対する応答を立体で表示） | 描画に [three.js](https://threejs.org/) r128（MIT ライセンス）を使う。同じフォルダの `three.min.js` を読むので、通信は不要 |
 
 目次は `00_index.html` です。全回共通の用語集（293 語）も、ここから引けます。
 
@@ -99,7 +102,8 @@ docs/            完成した HTML（GitHub Pages の公開元）
   glossary.html    用語集のページ（入門・中級のすべての用語。五十音順と回ごと。本文の用語のリンクから開ける）
   00_basics.html 〜 17_design_exercise.html
   m01_detection.html 〜 m08_performance_report.html   中級 第1〜8回
-  beam-3d-viewer/  番外のツール（3D ビームビューア。index.html と three.min.js。組み立てずに、そのまま置いてある）
+  beam-3d-viewer/ bistatic-viewer/ dbf-null-viewer/ ambiguity-3d-viewer/
+                   番外のツール（3D のビューア 4 本。どのフォルダも index.html と three.min.js。組み立てずに、そのまま置いてある）
 src/
   framework/     共通の部品（ページのひな形、図の描画、用語集、ステップを動かすしくみ）
   episodes/      回ごとの計算部分（cN_core.js）と、ステップの定義（sN_steps.js）

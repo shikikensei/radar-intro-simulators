@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>あいまいさ関数 3D ビューア</title>
+<style>
+:root{
+  /* layout: 3D stage first, readouts beside it, controls under the readouts; prose last */
+  --bg:#f3f5f7;
+  --panel:#ffffff;
+  --ink:#16202b;
+  --ink-2:#5b6875;
+  --line:#d5dbe2;
+  --accent:#d9780a;
+  --by:#2f6fd6;
+  --el:#c23a86;
+  --gl:#cf3f38;
+  --warn-bg:#fdecd2;
+  --warn-ink:#8a4a00;
+  --ok-bg:#e2f1ea;
+  --ok-ink:#17613f;
+  --font-body:"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif;
+  --font-num:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#93a1b0;--line:#2b3744;
+    --accent:#f0a03c;--by:#6aa3f5;--el:#ee7fb8;--gl:#ff7b72;
+    --warn-bg:#4a3413;--warn-ink:#ffd08a;--ok-bg:#173a2b;--ok-ink:#8fdcb4;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#93a1b0;--line:#2b3744;
+  --accent:#f0a03c;--by:#6aa3f5;--el:#ee7fb8;--gl:#ff7b72;
+  --warn-bg:#4a3413;--warn-ink:#ffd08a;--ok-bg:#173a2b;--ok-ink:#8fdcb4;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:16px}
+header h1{font-size:20px;font-weight:600;margin:0;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--ink-2);font-size:13px;max-width:65ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:900px){.grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.stage{position:relative;height:360px;overflow:hidden;touch-action:none;cursor:grab}
+.stage:active{cursor:grabbing}
+@media (min-width:900px){.stage{height:540px}}
+.stage canvas{display:block;width:100%;height:100%}
+.lbl{position:absolute;left:0;top:0;font-size:12px;font-weight:500;padding:1px 6px;border-radius:4px;background:var(--panel);border:1px solid var(--line);white-space:nowrap;pointer-events:none;transform:translate(-50%,-50%)}
+.lbl.beam{color:var(--accent)}
+.lbl.by{color:var(--by)}
+.lbl.el{color:var(--el)}
+.lbl.glb{color:var(--gl);border-color:var(--gl)}
+.lbl.dim{color:var(--ink-2);font-weight:400}
+.hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--ink-2);pointer-events:none}
+.reset{position:absolute;right:10px;top:10px}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--ink-2)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.legend .bar{flex:1;min-width:120px;height:10px;border-radius:3px;background:linear-gradient(90deg,#33508f,#1f8a9a,#62c2a2,#f2c14e,#fff1bd)}
+.legend .num{font-family:var(--font-num)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);overflow:hidden}
+.tile{background:var(--panel);padding:12px 14px}
+.tile.wide{grid-column:1/-1}
+.tile .k{font-size:12px;color:var(--ink-2)}
+.tile .v{font-family:var(--font-num);font-size:21px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.3}
+.tile .v small{font-size:13px;font-weight:400;color:var(--ink-2)}
+.pill{display:inline-block;font-family:var(--font-body);font-size:13px;font-weight:500;padding:2px 10px;border-radius:999px;background:var(--ok-bg);color:var(--ok-ink)}
+.pill.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.ctrl{padding:14px;display:flex;flex-direction:column;gap:14px}
+.ctrl h2{font-size:13px;font-weight:600;margin:0;color:var(--ink-2)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+.row label{font-size:14px;display:flex;align-items:center;gap:6px}
+.row output{font-family:var(--font-num);font-size:14px;font-variant-numeric:tabular-nums;min-width:5ch;text-align:right}
+.row input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--accent);height:28px}
+.row[hidden]{display:none}
+.sub{font-size:14px;margin-bottom:6px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block;flex:none}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:500}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
+.chk input{width:18px;height:18px;accent-color:var(--gl);margin:0}
+hr{border:0;border-top:1px solid var(--line);margin:0;width:100%}
+.plotcard{padding:12px 14px}
+.plotcard h2{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--ink-2)}
+.plot{width:100%;height:200px}
+.plot canvas{display:block;width:100%;height:100%}
+.plots2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:620px){.plots2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gllist{margin:0;padding:0;list-style:none;font-family:var(--font-num);font-size:13px;font-variant-numeric:tabular-nums}
+.gllist li{padding:2px 0}
+.prose{display:flex;flex-direction:column;gap:18px;max-width:68ch}
+.prose h2{font-size:17px;font-weight:600;margin:0}
+.prose h3{font-size:15px;font-weight:600;margin:0 0 4px}
+.prose p{margin:0}
+.prose p+p{margin-top:8px}
+.prose ul{margin:4px 0 0;padding-left:1.2em}
+.prose li{margin:2px 0}
+.eq{font-family:var(--font-num);font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:8px 0;overflow-x:auto;white-space:nowrap}
+.note{font-size:13px;color:var(--ink-2);margin:0;max-width:65ch}
+.err{padding:24px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>あいまいさ関数 3D ビューア</h1>
+    <p>送信波形を選ぶと、整合フィルタの出力が「距離のずれ」と「ドップラのずれ」に対してどんな形になるかを、立体で表示します。</p>
+  </header>
+
+  <div class="grid">
+    <div class="main">
+      <div class="card">
+        <div class="stage" id="stage" aria-label="あいまいさ関数の3D表示。ドラッグで回転、ピンチまたはホイールで拡大縮小">
+          <button class="reset" type="button">視点を戻す</button>
+          <div class="hint">ドラッグで回転・ピンチ／ホイールで拡大</div>
+        </div>
+        <div class="legend"><span class="num" id="lg-min">0</span><div class="bar"></div><span class="num" id="lg-max">1（ピーク）</span></div>
+      </div>
+      <div class="plots2">
+        <div class="card plotcard">
+          <h2>ドップラ 0 の断面（距離方向）</h2>
+          <div class="plot" id="p-t"><canvas role="img" aria-label="ドップラのずれが0のときの、遅延に対する出力"></canvas></div>
+        </div>
+        <div class="card plotcard">
+          <h2>遅延 0 の断面（ドップラ方向）</h2>
+          <div class="plot" id="p-f"><canvas role="img" aria-label="遅延のずれが0のときの、ドップラに対する出力"></canvas></div>
+        </div>
+      </div>
+      <div class="card plotcard">
+        <h2>波形（実部）</h2>
+        <div class="plot" id="p-w" style="height:140px"><canvas role="img" aria-label="選んだ送信波形の実部"></canvas></div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card tiles" aria-live="polite">
+        <div class="tile"><div class="k">距離方向の 3 dB 幅</div><div class="v"><span id="o-wt">–</span><small> T</small></div></div>
+        <div class="tile"><div class="k">ドップラ方向の 3 dB 幅</div><div class="v"><span id="o-wf">–</span><small> /T</small></div></div>
+        <div class="tile"><div class="k">圧縮比（T ÷ 距離方向の幅）</div><div class="v"><span id="o-cr">–</span></div></div>
+        <div class="tile"><div class="k">ピーク以外の最大（ドップラ 0）</div><div class="v"><span id="o-psl">–</span><small id="o-psl-u"> dB</small></div></div>
+      </div>
+
+      <div class="card ctrl">
+        <h2>波形</h2>
+        <div class="seg" id="seg-wf">
+          <button type="button" data-wf="pulse" aria-pressed="false">単純パルス</button>
+          <button type="button" data-wf="lfm" aria-pressed="true">チャープ（LFM）</button>
+          <button type="button" data-wf="barker" aria-pressed="false">バーカー符号 13</button>
+          <button type="button" data-wf="train" aria-pressed="false">パルス列</button>
+        </div>
+        <div class="row" id="r-bt">
+          <label for="bt">時間帯域幅積 BT</label><output id="v-bt" for="bt"></output>
+          <input id="bt" type="range" min="2" max="30" step="1">
+        </div>
+        <div id="r-np" hidden>
+          <div class="sub">パルスの数（デューティ 20%）</div>
+          <div class="seg" id="seg-np">
+            <button type="button" data-np="2" aria-pressed="false">2</button>
+            <button type="button" data-np="4" aria-pressed="false">4</button>
+            <button type="button" data-np="5" aria-pressed="true">5</button>
+            <button type="button" data-np="8" aria-pressed="false">8</button>
+          </div>
+        </div>
+        <hr>
+        <h2>表示</h2>
+        <div>
+          <div class="sub">高さの目盛り</div>
+          <div class="seg" id="seg-sc">
+            <button type="button" data-sc="lin" aria-pressed="true">そのまま（振幅）</button>
+            <button type="button" data-sc="db" aria-pressed="false">dB（−40 dB まで）</button>
+          </div>
+        </div>
+        <p class="note">T は波形全体の長さです。横軸は遅延を T で、ドップラを 1/T で割った値で表しています。</p>
+      </div>
+    </div>
+  </div>
+
+  <section class="prose">
+    <h2>あいまいさ関数とは</h2>
+    <div>
+      <h3>整合フィルタの出力を、2 つのずれの関数として見たもの</h3>
+      <p>受信機は、送った波形と同じ形を探す整合フィルタで目標を見つけます。目標の距離が想定とずれていれば遅延 τ のずれ、目標が動いていればドップラ f<sub>d</sub> のずれが生じます。この 2 つのずれに対して、フィルタの出力がどれだけ残るかを表したのがあいまいさ関数です。</p>
+      <div class="eq">χ(τ, f<sub>d</sub>) = ∫ s(t)·s*(t − τ)·exp(j2π f<sub>d</sub> t) dt</div>
+      <p>原点の山が鋭いほど、距離も速度も細かく見分けられます。原点から離れた所に山があると、そこにいる別の目標と区別がつきません。これが「あいまいさ」です。</p>
+    </div>
+    <div>
+      <h3>体積は変えられない</h3>
+      <p>|χ|² を平面全体で足し合わせた体積は、波形のエネルギーだけで決まり、波形の形を変えても同じです。原点の山を細くすれば、押し出された分はどこか別の所に現れます。波形の設計は、消せない体積を「じゃまにならない所へ寄せる」作業です。波形を切り替えると、体積の置き場所が変わるのが見えます。</p>
+    </div>
+    <div>
+      <h3>波形ごとの形</h3>
+      <ul>
+        <li><b>単純パルス</b>：距離方向は幅 T の三角、ドップラ方向は幅 1/T の山。長くすれば速度は細かく見えるが、距離は粗くなる。両方は選べない</li>
+        <li><b>チャープ</b>：尾根が斜めに走る。ドップラ 0 の断面は幅 T/BT まで細くなり、これがパルス圧縮。ただしドップラがずれると、ピークは尾根に沿って距離方向にずれる。速度の誤差が距離の誤差に化けるかわりに、ドップラがずれても出力はあまり下がらない</li>
+        <li><b>バーカー符号</b>：原点に画びょうのような山が立ち、ドップラ 0 の断面のサイドローブは 1/13 にそろう。ただしドップラがずれると山はすぐに崩れる。速い目標には向かない</li>
+        <li><b>パルス列</b>：針が格子に並ぶ「剣山」。針の 1 本 1 本は細いので、距離も速度も細かく測れる。そのかわり、パルス間隔ごとに距離のあいまいさ、繰り返し周波数ごとに速度のあいまいさが出る</li>
+      </ul>
+    </div>
+    <div>
+      <h3>チャープの斜めの尾根を読む</h3>
+      <p>チャープは、時間とともに周波数が直線的に変わります。ドップラで周波数が少しずれた受信波は、時間が少しずれた送信波とそっくりです。フィルタはこの 2 つを区別できません。ドップラが 1/T ずれるごとに、ピークは遅延方向に T/BT ずつ動きます。BT を大きくすると尾根が寝ていき、同じドップラずれに対する距離のずれは小さくなります。</p>
+    </div>
+    <div>
+      <h3>アンテナのビームと同じ構造</h3>
+      <p>アンテナでは、開口の分布のフーリエ変換がビームの形になりました。波形では、時間波形とスペクトルが同じ関係にあり、あいまいさ関数はその両方を一度に見たものです。対応させると覚えやすくなります。</p>
+      <ul>
+        <li>開口を大きくするとビームが細くなる ⇔ 帯域を広げると距離の山が細くなる、波形を長くするとドップラの山が細くなる</li>
+        <li>重み付けでサイドローブを下げるとビームが太る ⇔ 重み付けで距離サイドローブを下げると距離の山が太る</li>
+        <li>素子の間隔が広いとグレーティングローブが出る ⇔ パルスを間隔を空けて並べると距離とドップラのあいまいさが出る</li>
+      </ul>
+    </div>
+  </section>
+
+  <p class="note">補足：波形を 200 点前後に区切って数値で計算しています。3D の面は、遅延を 201 点、ドップラを 161 点で表しているので、細い山の高さは少し低く見えることがあります。断面と数値は、もっと細かい刻みで計算しています。もとにした資料：Radar Handbook 第3版 第8章（パルス圧縮）。</p>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+var DEG=Math.PI/180;
+function $(id){return document.getElementById(id);}
+function tk(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+var STOPS=[[0x33,0x50,0x8f],[0x1f,0x8a,0x9a],[0x62,0xc2,0xa2],[0xf2,0xc1,0x4e],[0xff,0xf1,0xbd]];
+function ramp(t,out,o){var x=t*(STOPS.length-1),i=Math.min(x|0,STOPS.length-2),f=x-i,a=STOPS[i],b=STOPS[i+1];
+  out[o]=(a[0]+(b[0]-a[0])*f)/255;out[o+1]=(a[1]+(b[1]-a[1])*f)/255;out[o+2]=(a[2]+(b[2]-a[2])*f)/255;}
+
+function Stage3D(stage,home,target){
+  if(!window.THREE){stage.innerHTML='<div class="err">3D描画の部品（three.min.js）を読み込めませんでした。このファイルと同じフォルダに three.min.js があるか確かめてください。</div>';return null;}
+  var renderer;
+  try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}
+  catch(e){stage.innerHTML='<div class="err">このブラウザでは WebGL が使えないため、3D表示ができません。</div>';return null;}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  stage.insertBefore(renderer.domElement,stage.firstChild);
+  var scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(40,1,0.05,200);
+  scene.add(new THREE.AmbientLight(0xffffff,0.72));
+  var sun=new THREE.DirectionalLight(0xffffff,0.45);scene.add(sun);
+  var cam={th:home.th,ph:home.ph,dist:home.dist},labels=[],dirty=true,sw=1,sh=1,tmp=new THREE.Vector3();
+  function resize(){sw=stage.clientWidth;sh=stage.clientHeight;if(!sw||!sh)return;renderer.setSize(sw,sh,false);camera.aspect=sw/sh;camera.updateProjectionMatrix();dirty=true;}
+  function frame(){
+    requestAnimationFrame(frame);if(!dirty)return;dirty=false;
+    var sp=Math.sin(cam.ph);
+    camera.position.set(target.x+cam.dist*sp*Math.sin(cam.th),target.y+cam.dist*Math.cos(cam.ph),target.z+cam.dist*sp*Math.cos(cam.th));
+    camera.lookAt(target);sun.position.copy(camera.position);
+    renderer.render(scene,camera);
+    for(var i=0;i<labels.length;i++){var L=labels[i],ok=false;
+      if(L.show){tmp.copy(L.pos).project(camera);var x=(tmp.x+1)/2*sw,y=(1-tmp.y)/2*sh;ok=tmp.z<1&&x>16&&x<sw-16&&y>12&&y<sh-12;
+        L.el.style.transform='translate(-50%,-50%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';}
+      L.el.style.visibility=ok?'visible':'hidden';}
+  }
+  var pts={},pinch=0;
+  stage.addEventListener('pointerdown',function(e){if(e.target.tagName==='BUTTON')return;pts[e.pointerId]={x:e.clientX,y:e.clientY};try{stage.setPointerCapture(e.pointerId);}catch(_){ }});
+  stage.addEventListener('pointermove',function(e){var p=pts[e.pointerId];if(!p)return;var ids=Object.keys(pts);
+    if(ids.length===1){cam.th-=(e.clientX-p.x)*0.008;cam.ph=Math.min(Math.max(cam.ph-(e.clientY-p.y)*0.008,0.08),Math.PI-0.08);}
+    p.x=e.clientX;p.y=e.clientY;
+    if(ids.length===2){var a=pts[ids[0]],b=pts[ids[1]],dd=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)cam.dist=Math.min(Math.max(cam.dist*pinch/dd,home.dist*0.4),home.dist*2.5);pinch=dd;}
+    dirty=true;});
+  function up(e){delete pts[e.pointerId];pinch=0;}
+  stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+  stage.addEventListener('wheel',function(e){e.preventDefault();cam.dist=Math.min(Math.max(cam.dist*Math.exp(e.deltaY*0.001),home.dist*0.4),home.dist*2.5);dirty=true;},{passive:false});
+  var rb=stage.querySelector('.reset');if(rb)rb.addEventListener('click',function(){cam.th=home.th;cam.ph=home.ph;cam.dist=home.dist;dirty=true;});
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);else window.addEventListener('resize',resize);
+  resize();frame();
+  return {
+    scene:scene,camera:camera,
+    redraw:function(){dirty=true;},
+    label:function(text,cls){var d=document.createElement('div');d.className='lbl '+(cls||'');d.textContent=text;stage.appendChild(d);
+      var L={el:d,pos:new THREE.Vector3(),show:true};labels.push(L);return L;},
+    line:function(color,dashed,opacity){
+      var m=dashed?new THREE.LineDashedMaterial({color:color,dashSize:0.06,gapSize:0.04}):new THREE.LineBasicMaterial({color:color});
+      if(opacity){m.transparent=true;m.opacity=opacity;}
+      var l=new THREE.Line(new THREE.BufferGeometry(),m);l.frustumCulled=false;scene.add(l);
+      l.set=function(p){l.geometry.setFromPoints(p);if(dashed)l.computeLineDistances();};return l;}
+  };
+}
+
+/* small line chart on a canvas inside the element #id */
+function plot(id,series,o){
+  var box=$(id),cv=box.querySelector('canvas'),w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  var c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  var ml=46,mr=10,mt=16,mb=36,pw=w-ml-mr,ph=h-mt-mb;
+  function X(x){return ml+(x-o.xmin)/(o.xmax-o.xmin)*pw;}
+  function Y(y){return mt+(o.ymax-y)/(o.ymax-o.ymin)*ph;}
+  var font=tk('--font-body')||'sans-serif';
+  c.font='11px '+font;c.lineWidth=1;c.strokeStyle=tk('--line');c.fillStyle=tk('--ink-2');
+  c.textAlign='right';c.textBaseline='middle';
+  o.yt.forEach(function(v){c.beginPath();c.moveTo(ml,Y(v));c.lineTo(w-mr,Y(v));c.stroke();c.fillText(o.yf?o.yf(v):String(v),ml-6,Y(v));});
+  c.textAlign='center';c.textBaseline='top';
+  o.xt.forEach(function(v){c.beginPath();c.moveTo(X(v),mt+ph);c.lineTo(X(v),mt+ph+4);c.stroke();c.fillText(o.xf?o.xf(v):String(v),X(v),mt+ph+6);});
+  c.fillText(o.xlabel,ml+pw/2,h-14);
+  (o.marks||[]).forEach(function(m){c.strokeStyle=tk(m.color);c.fillStyle=tk(m.color);c.setLineDash([4,3]);c.beginPath();c.moveTo(X(m.x),mt);c.lineTo(X(m.x),mt+ph);c.stroke();c.setLineDash([]);
+    c.textBaseline='bottom';c.fillText(m.label,Math.min(Math.max(X(m.x),ml+16),w-mr-16),mt-2);c.textBaseline='top';});
+  c.save();c.beginPath();c.rect(ml,mt,pw,ph);c.clip();c.lineJoin='round';
+  series.forEach(function(s){c.beginPath();c.strokeStyle=tk(s.color);c.lineWidth=s.width||1.8;c.setLineDash(s.dash||[]);
+    for(var i=0;i<s.x.length;i++){var y=Y(Math.max(s.y[i],o.ymin-(o.ymax-o.ymin)*0.1)),x=X(s.x[i]);if(i)c.lineTo(x,y);else c.moveTo(x,y);}
+    c.stroke();});
+  c.restore();c.setLineDash([]);
+}
+function watchPlots(ids,fn){
+  if(window.ResizeObserver){var ro=new ResizeObserver(fn);ids.forEach(function(i){ro.observe($(i));});}
+  var mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',fn);
+}
+/* slider bound to S[key]; returns a setter used by presets */
+function bindSlider(id,S,key,fmt,cb){var el=$(id),out=$('v-'+id);
+  function show(){out.textContent=fmt(S[key]);}
+  el.addEventListener('input',function(){S[key]=parseFloat(el.value);show();cb();});
+  el.value=S[key];show();
+  return function(v){S[key]=v;el.value=v;show();};}
+function bindSeg(id,attr,cb){var box=$(id);
+  function press(v){Array.prototype.forEach.call(box.children,function(c){c.setAttribute('aria-pressed',c.getAttribute(attr)===String(v)?'true':'false');});}
+  box.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var v=b.getAttribute(attr);press(v);cb(v);});
+  return press;}
+function sgn(v,d){var a=Math.abs(v).toFixed(d);return (v<0&&parseFloat(a)!==0?'−':'')+a;}
+(function(){
+  var st=Stage3D($('stage'),{th:0.62,ph:56*DEG,dist:7.6},new THREE.Vector3(0,0.45,0));if(!st)return;
+  var scene=st.scene,GREY=0x8a94a0,S={wf:'lfm',bt:12,np:5,sc:'lin'};
+  var NL=201,NF=161,NV=NL*NF,A=new Float32Array(NV),SX=3.2,SZ=3.2,SY=1.4;
+  var pos=new Float32Array(NV*3),col=new Float32Array(NV*3),idx=new Uint32Array((NL-1)*(NF-1)*6);
+  (function(){var t=0;for(var i=0;i<NL-1;i++)for(var j=0;j<NF-1;j++){var a=i*NF+j,b=(i+1)*NF+j,c=b+1,d=a+1;idx[t++]=a;idx[t++]=b;idx[t++]=c;idx[t++]=a;idx[t++]=c;idx[t++]=d;}
+    var k=0;for(i=0;i<NL;i++)for(j=0;j<NF;j++){pos[k]=(i/(NL-1)-0.5)*SX;pos[k+2]=-(j/(NF-1)-0.5)*SZ;k+=3;}})();
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setIndex(new THREE.BufferAttribute(idx,1));
+  var mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));mesh.frustumCulled=false;scene.add(mesh);
+  var hx=SX/2,hz=SZ/2;
+  st.line(GREY,false).set([new THREE.Vector3(-hx,0,hz),new THREE.Vector3(hx,0,hz),new THREE.Vector3(hx,0,-hz),new THREE.Vector3(-hx,0,-hz),new THREE.Vector3(-hx,0,hz)]);
+  st.line(GREY,true).set([new THREE.Vector3(-hx,0,0),new THREE.Vector3(hx,0,0)]);
+  st.line(GREY,true).set([new THREE.Vector3(0,0,-hz),new THREE.Vector3(0,0,hz)]);
+  st.label('遅延 τ','by').pos.set(0,0,hz+0.3);
+  st.label('−T','dim').pos.set(-hx,0,hz+0.25);st.label('+T','dim').pos.set(hx-0.15,0,hz+0.25);
+  st.label('ドップラ fd','el').pos.set(hx+0.4,0,0);
+  var lf0=st.label('','dim'),lf1=st.label('','dim');lf0.pos.set(hx+0.3,0,hz-0.2);lf1.pos.set(hx+0.3,0,-hz);
+
+  var BARKER=[1,1,1,1,1,-1,-1,1,1,-1,1,-1,1];
+  function wave(){var M=200,F=5,re,im,n;
+    if(S.wf==='barker'){M=208;F=13;}
+    re=new Float64Array(M);im=new Float64Array(M);
+    if(S.wf==='pulse'){for(n=0;n<M;n++)re[n]=1;}
+    else if(S.wf==='lfm'){F=Math.max(5,1.1*S.bt);for(n=0;n<M;n++){var x=(n+0.5)/M-0.5,p=Math.PI*S.bt*x*x;re[n]=Math.cos(p);im[n]=Math.sin(p);}}
+    else if(S.wf==='barker'){for(n=0;n<M;n++)re[n]=BARKER[(n/16)|0];}
+    else{var per=M/S.np,pw=per/5;F=2.5*S.np;for(n=0;n<M;n++)re[n]=(n%per)<pw?1:0;}
+    var E=0;for(n=0;n<M;n++)E+=re[n]*re[n]+im[n]*im[n];
+    return {M:M,F:F,re:re,im:im,E:E};}
+
+  /* |chi| at one lag k (samples) and one Doppler f (cycles per T), normalised to 1 at the origin */
+  function chi(w,k,f){var M=w.M,dp=2*Math.PI*f/M,n0=Math.max(0,k),n1=Math.min(M,M+k),sr=0,si=0;
+    for(var n=n0;n<n1;n++){var c=Math.cos(dp*(n-M/2)),s=Math.sin(dp*(n-M/2)),ar=w.re[n]*c-w.im[n]*s,ai=w.re[n]*s+w.im[n]*c,br=w.re[n-k],bi=w.im[n-k];
+      sr+=ar*br+ai*bi;si+=ai*br-ar*bi;}
+    return Math.sqrt(sr*sr+si*si)/w.E;}
+  function surface(w){var M=w.M,rr=new Float64Array(M),ri=new Float64Array(M);
+    for(var j=0;j<NF;j++){var f=(j/(NF-1)*2-1)*w.F,dp=2*Math.PI*f/M,n;
+      for(n=0;n<M;n++){var c=Math.cos(dp*(n-M/2)),s=Math.sin(dp*(n-M/2));rr[n]=w.re[n]*c-w.im[n]*s;ri[n]=w.re[n]*s+w.im[n]*c;}
+      for(var i=0;i<NL;i++){var k=Math.round((i-100)/100*M),n0=Math.max(0,k),n1=Math.min(M,M+k),sr=0,si=0;
+        for(n=n0;n<n1;n++){var br=w.re[n-k],bi=w.im[n-k];sr+=rr[n]*br+ri[n]*bi;si+=ri[n]*br-rr[n]*bi;}
+        A[i*NF+j]=Math.sqrt(sr*sr+si*si)/w.E;}}}
+  function width3(x,y){var p=0,i;for(i=1;i<y.length;i++)if(y[i]>y[p])p=i;var lv=y[p]*Math.SQRT1_2,r=null,l=null;
+    for(i=p;i<y.length-1;i++)if(y[i+1]<lv){r=x[i]+(x[i+1]-x[i])*(y[i]-lv)/(y[i]-y[i+1]);break;}
+    for(i=p;i>0;i--)if(y[i-1]<lv){l=x[i]+(x[i-1]-x[i])*(y[i]-lv)/(y[i]-y[i-1]);break;}
+    return (r===null||l===null)?null:r-l;}
+  function psl(y){var p=0,i;for(i=1;i<y.length;i++)if(y[i]>y[p])p=i;i=p;while(i<y.length-1&&y[i+1]<=y[i])i++;
+    if(i>=y.length-1)return null;var m=0;for(;i<y.length;i++)if(y[i]>m)m=y[i];return m;}
+
+  var cur=null,cT={x:[],y:[],d:[]},cF={x:[],y:[],d:[]},cW={x:[],y:[]};
+  function db(v){return 20*Math.log10(v+1e-6);}
+  function compute(){
+    var w=wave(),M=w.M,k,i;cur=w;surface(w);
+    cT.x=[];cT.y=[];cT.d=[];for(k=-(M-1);k<=M-1;k++){var v=chi(w,k,0);cT.x.push(k/M);cT.y.push(v);cT.d.push(db(v));}
+    cF.x=[];cF.y=[];cF.d=[];for(i=0;i<=800;i++){var f=(i/400-1)*w.F,u=chi(w,0,f);cF.x.push(f);cF.y.push(u);cF.d.push(db(u));}
+    cW.x=[];cW.y=[];for(i=0;i<M;i++){cW.x.push((i+0.5)/M);cW.y.push(w.re[i]);}
+    var wt=width3(cT.x,cT.y),wf=width3(cF.x,cF.y),ps=psl(cT.y);
+    $('o-wt').textContent=wt===null?'–':wt.toFixed(3);$('o-wf').textContent=wf===null?'–':wf.toFixed(2);
+    $('o-cr').textContent=wt===null?'–':(1/wt).toFixed(1);
+    $('o-psl').textContent=ps===null?'なし':sgn(20*Math.log10(ps),1);$('o-psl-u').textContent=ps===null?'':' dB';
+    lf0.el.textContent='−'+w.F.toFixed(w.F%1?1:0)+'/T';lf1.el.textContent='+'+w.F.toFixed(w.F%1?1:0)+'/T';
+    paint();plots();
+  }
+  function paint(){var dbm=S.sc==='db';
+    for(var i=0,o=0;i<NV;i++,o+=3){var t=dbm?(db(A[i])+40)/40:A[i];if(t<0)t=0;if(t>1)t=1;pos[o+1]=t*SY;ramp(t,col,o);}
+    geo.attributes.position.needsUpdate=true;geo.attributes.color.needsUpdate=true;geo.computeVertexNormals();
+    $('lg-min').textContent=dbm?'−40 dB':'0';$('lg-max').textContent=dbm?'0 dB（ピーク）':'1（ピーク）';st.redraw();}
+  function plots(){if(!cur)return;var F=cur.F,dbf=function(v){return sgn(v,0)+' dB';};
+    plot('p-t',[{x:cT.x,y:cT.d,color:'--by'}],{xmin:-1,xmax:1,ymin:-50,ymax:0,xt:[-1,-0.5,0,0.5,1],yt:[0,-10,-20,-30,-40,-50],xlabel:'遅延 τ / T',xf:function(v){return sgn(v,1);},yf:dbf});
+    plot('p-f',[{x:cF.x,y:cF.d,color:'--el'}],{xmin:-F,xmax:F,ymin:-50,ymax:0,xt:[-F,-F/2,0,F/2,F],yt:[0,-10,-20,-30,-40,-50],xlabel:'ドップラ fd · T',xf:function(v){return sgn(v,Math.abs(v%1)<1e-9?0:1);},yf:dbf});
+    plot('p-w',[{x:cW.x,y:cW.y,color:'--accent',width:1.4}],{xmin:0,xmax:1,ymin:-1.25,ymax:1.25,xt:[0,0.25,0.5,0.75,1],yt:[-1,0,1],xlabel:'時間 t / T',xf:function(v){return String(v);},yf:function(v){return sgn(v,0);}});}
+
+  bindSlider('bt',S,'bt',function(v){return String(v);},compute);
+  bindSeg('seg-wf','data-wf',function(v){S.wf=v;$('r-bt').hidden=v!=='lfm';$('r-np').hidden=v!=='train';compute();});
+  bindSeg('seg-np','data-np',function(v){S.np=parseInt(v,10);compute();});
+  bindSeg('seg-sc','data-sc',function(v){S.sc=v;paint();});
+  watchPlots(['p-t','p-f','p-w'],plots);
+  compute();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>バイスタティック幾何ビューア</title>
+<style>
+:root{
+  /* layout: 3D stage first, readouts beside it, controls under the readouts; prose last */
+  --bg:#f3f5f7;
+  --panel:#ffffff;
+  --ink:#16202b;
+  --ink-2:#5b6875;
+  --line:#d5dbe2;
+  --accent:#d9780a;
+  --by:#2f6fd6;
+  --el:#c23a86;
+  --gl:#cf3f38;
+  --warn-bg:#fdecd2;
+  --warn-ink:#8a4a00;
+  --ok-bg:#e2f1ea;
+  --ok-ink:#17613f;
+  --font-body:"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif;
+  --font-num:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#93a1b0;--line:#2b3744;
+    --accent:#f0a03c;--by:#6aa3f5;--el:#ee7fb8;--gl:#ff7b72;
+    --warn-bg:#4a3413;--warn-ink:#ffd08a;--ok-bg:#173a2b;--ok-ink:#8fdcb4;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#93a1b0;--line:#2b3744;
+  --accent:#f0a03c;--by:#6aa3f5;--el:#ee7fb8;--gl:#ff7b72;
+  --warn-bg:#4a3413;--warn-ink:#ffd08a;--ok-bg:#173a2b;--ok-ink:#8fdcb4;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:16px}
+header h1{font-size:20px;font-weight:600;margin:0;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--ink-2);font-size:13px;max-width:65ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:900px){.grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.stage{position:relative;height:360px;overflow:hidden;touch-action:none;cursor:grab}
+.stage:active{cursor:grabbing}
+@media (min-width:900px){.stage{height:540px}}
+.stage canvas{display:block;width:100%;height:100%}
+.lbl{position:absolute;left:0;top:0;font-size:12px;font-weight:500;padding:1px 6px;border-radius:4px;background:var(--panel);border:1px solid var(--line);white-space:nowrap;pointer-events:none;transform:translate(-50%,-50%)}
+.lbl.beam{color:var(--accent)}
+.lbl.by{color:var(--by)}
+.lbl.el{color:var(--el)}
+.lbl.glb{color:var(--gl);border-color:var(--gl)}
+.lbl.dim{color:var(--ink-2);font-weight:400}
+.hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--ink-2);pointer-events:none}
+.reset{position:absolute;right:10px;top:10px}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--ink-2)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.legend .bar{flex:1;min-width:120px;height:10px;border-radius:3px;background:linear-gradient(90deg,#33508f,#1f8a9a,#62c2a2,#f2c14e,#fff1bd)}
+.legend .num{font-family:var(--font-num)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);overflow:hidden}
+.tile{background:var(--panel);padding:12px 14px}
+.tile.wide{grid-column:1/-1}
+.tile .k{font-size:12px;color:var(--ink-2)}
+.tile .v{font-family:var(--font-num);font-size:21px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.3}
+.tile .v small{font-size:13px;font-weight:400;color:var(--ink-2)}
+.pill{display:inline-block;font-family:var(--font-body);font-size:13px;font-weight:500;padding:2px 10px;border-radius:999px;background:var(--ok-bg);color:var(--ok-ink)}
+.pill.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.ctrl{padding:14px;display:flex;flex-direction:column;gap:14px}
+.ctrl h2{font-size:13px;font-weight:600;margin:0;color:var(--ink-2)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+.row label{font-size:14px;display:flex;align-items:center;gap:6px}
+.row output{font-family:var(--font-num);font-size:14px;font-variant-numeric:tabular-nums;min-width:5ch;text-align:right}
+.row input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--accent);height:28px}
+.row[hidden]{display:none}
+.sub{font-size:14px;margin-bottom:6px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block;flex:none}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:500}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
+.chk input{width:18px;height:18px;accent-color:var(--gl);margin:0}
+hr{border:0;border-top:1px solid var(--line);margin:0;width:100%}
+.plotcard{padding:12px 14px}
+.plotcard h2{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--ink-2)}
+.plot{width:100%;height:200px}
+.plot canvas{display:block;width:100%;height:100%}
+.plots2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:620px){.plots2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gllist{margin:0;padding:0;list-style:none;font-family:var(--font-num);font-size:13px;font-variant-numeric:tabular-nums}
+.gllist li{padding:2px 0}
+.prose{display:flex;flex-direction:column;gap:18px;max-width:68ch}
+.prose h2{font-size:17px;font-weight:600;margin:0}
+.prose h3{font-size:15px;font-weight:600;margin:0 0 4px}
+.prose p{margin:0}
+.prose p+p{margin-top:8px}
+.prose ul{margin:4px 0 0;padding-left:1.2em}
+.prose li{margin:2px 0}
+.eq{font-family:var(--font-num);font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:8px 0;overflow-x:auto;white-space:nowrap}
+.note{font-size:13px;color:var(--ink-2);margin:0;max-width:65ch}
+.err{padding:24px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>バイスタティック幾何ビューア</h1>
+    <p>送信と受信を別の場所に置いたレーダで、「同じ距離に見える面」と「同じ強さで受かる範囲」がどんな形になるかを、立体で確かめます。</p>
+  </header>
+
+  <div class="grid">
+    <div class="main">
+      <div class="card">
+        <div class="stage" id="stage" aria-label="送信・受信・目標の位置関係の3D表示。ドラッグで回転、ピンチまたはホイールで拡大縮小">
+          <button class="reset" type="button">視点を戻す</button>
+          <div class="hint">ドラッグで回転・ピンチ／ホイールで拡大</div>
+        </div>
+        <div class="legend">
+          <span><span class="sw" style="background:#1f8a9a"></span>しきい値より +20 dB 以上</span>
+          <span><span class="sw" style="background:#1f8a9a;opacity:.65"></span>+10〜20 dB</span>
+          <span><span class="sw" style="background:#1f8a9a;opacity:.4"></span>0〜10 dB（探知できる）</span>
+          <span><span class="sw" style="background:#8a94a0;opacity:.35"></span>−10〜0 dB（届かない）</span>
+          <span><span class="sw" style="border:1px solid var(--ink-2)"></span>網：目標と同じ距離和の面</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card tiles" aria-live="polite">
+        <div class="tile"><div class="k">送信から目標 R<sub>T</sub></div><div class="v"><span id="o-rt">–</span><small> km</small></div></div>
+        <div class="tile"><div class="k">目標から受信 R<sub>R</sub></div><div class="v"><span id="o-rr">–</span><small> km</small></div></div>
+        <div class="tile"><div class="k">距離和 R<sub>T</sub> + R<sub>R</sub></div><div class="v"><span id="o-sum">–</span><small> km</small></div></div>
+        <div class="tile"><div class="k">バイスタティック角 β</div><div class="v"><span id="o-beta">–</span><small>°</small></div></div>
+        <div class="tile"><div class="k">目標の S/N（しきい値比）</div><div class="v"><span id="o-snr">–</span><small> dB</small></div></div>
+        <div class="tile"><div class="k">探知</div><div class="v"><span class="pill" id="o-det">–</span></div></div>
+        <div class="tile"><div class="k">距離分解能の広がり 1/cos(β/2)</div><div class="v"><small>×</small><span id="o-res">–</span></div></div>
+        <div class="tile"><div class="k">探知域の形</div><div class="v"><span class="pill" id="o-shape">–</span></div></div>
+      </div>
+
+      <div class="card ctrl">
+        <h2>配置</h2>
+        <div class="row">
+          <label for="L"><span class="sw" style="background:var(--ink-2)"></span>基線長（送信と受信の間隔）</label><output id="v-L" for="L"></output>
+          <input id="L" type="range" min="0" max="160" step="5">
+        </div>
+        <div class="row">
+          <label for="x"><span class="sw" style="background:var(--el)"></span>目標の位置（基線に沿う向き）</label><output id="v-x" for="x"></output>
+          <input id="x" type="range" min="-100" max="100" step="1">
+        </div>
+        <div class="row">
+          <label for="y"><span class="sw" style="background:var(--el)"></span>目標の位置（基線から離れる向き）</label><output id="v-y" for="y"></output>
+          <input id="y" type="range" min="-100" max="100" step="1">
+        </div>
+        <div class="row">
+          <label for="h"><span class="sw" style="background:var(--el)"></span>目標の高度</label><output id="v-h" for="h"></output>
+          <input id="h" type="range" min="0" max="20" step="0.5">
+        </div>
+        <hr>
+        <h2>レーダの能力</h2>
+        <div class="row">
+          <label for="rm">同じ場所に置いたときの探知距離</label><output id="v-rm" for="rm"></output>
+          <input id="rm" type="range" min="20" max="80" step="1">
+        </div>
+        <div>
+          <div class="sub">試してみる</div>
+          <div class="seg" id="seg-p">
+            <button type="button" data-p="mono">同じ場所に置く</button>
+            <button type="button" data-p="std">60 km 離す</button>
+            <button type="button" data-p="split">離しすぎる</button>
+            <button type="button" data-p="fwd">基線の真上を通る</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="prose">
+    <h2>バイスタティックレーダの幾何</h2>
+    <div>
+      <h3>測れるのは「距離の和」</h3>
+      <p>送信と受信が同じ場所にあるレーダは、往復の時間から目標までの距離を測ります。送信と受信を離すと、測れるのは送信→目標→受信の道のりの合計、つまり距離和 R<sub>T</sub> + R<sub>R</sub> です。距離和が同じになる点を集めると、送信と受信を焦点とする回転楕円体になります。図の網がそれで、目標はこの面のどこかにいる、というところまでしか時間からはわかりません。面のどこにいるかは、受信側の角度の測定で決めます。</p>
+      <p>基線長を 0 にすると楕円体は球になり、ふつうのレーダに戻ります。</p>
+    </div>
+    <div>
+      <h3>同じ強さで受かる範囲は卵形</h3>
+      <p>受信電力は、行きの広がりと帰りの広がりの両方で弱まります。</p>
+      <div class="eq">S/N ∝ 1 / (R<sub>T</sub>² · R<sub>R</sub>²)</div>
+      <p>そのため、同じ S/N になる点は「R<sub>T</sub> と R<sub>R</sub> の積が一定」の曲線で、カッシーニの卵形と呼ばれます。色の帯がこれを表しています。基線が短いうちは、ひとつながりの卵形です。基線を伸ばすと真ん中がくびれ、同じ場所に置いたときの探知距離の 2 倍を超えると、送信のまわりと受信のまわりの 2 つに分かれます。離しすぎると、間の空間が見えなくなるということです。</p>
+    </div>
+    <div>
+      <h3>バイスタティック角が性能を決める</h3>
+      <p>目標から見て、送信の方向と受信の方向がなす角がバイスタティック角 β です。この角が大きいほど、距離和の楕円体どうしの間隔が開き、距離の分解能は 1/cos(β/2) 倍に粗くなります。ドップラ周波数も cos(β/2) 倍に小さくなります。</p>
+      <div class="eq">ΔR = c·τ / (2·cos(β/2))　　f<sub>d</sub> = (2v/λ)·cos δ·cos(β/2)</div>
+      <p>δ は、β の二等分線と目標の速度のなす角です。目標は、二等分線の向きに動いたときだけドップラを生みます。</p>
+    </div>
+    <div>
+      <h3>基線の上では、距離もドップラも測れない</h3>
+      <p>目標が送信と受信を結ぶ線の上に来ると、β は 180° になります。どこにいても距離和は基線長と同じで、ドップラも 0 です。「基線の真上を通る」を押すと、楕円体がつぶれて線になるのが見えます。そのかわり、目標の影による前方散乱はとても強く、形を工夫して反射を減らした目標でも弱まりません。何かが横切ったことはわかるが、どこをどの速さで、がわからない、という領域です。</p>
+    </div>
+    <div>
+      <h3>なぜ、わざわざ離すのか</h3>
+      <ul>
+        <li>受信側は電波を出さないので、位置を知られにくい</li>
+        <li>送信に向けた妨害が、離れた受信には主ビームから入りにくい</li>
+        <li>正面への反射を減らした目標でも、別の方向には強く反射することがある</li>
+        <li>放送などの、すでにある電波を送信として借りることもできる</li>
+      </ul>
+      <p style="margin-top:8px">代わりに、送信と受信の時刻と周波数を合わせる必要があり、送信ビームが照らしている場所に受信ビームを追いかけさせる工夫も要ります。</p>
+    </div>
+  </section>
+
+  <p class="note">補足：送信と受信は地表、色の帯は目標と同じ高度の水平面での値です。アンテナの指向性、地球の丸み、目標の反射の方向による違いは入れていません。数値は説明用に置いたもので、実在の装置の値ではありません。もとにした資料：Radar Handbook 第3版 第23章（バイスタティックレーダ）。</p>
+</div>
+
+<script src="three.min.js"></script>
+<script>
+var DEG=Math.PI/180;
+function $(id){return document.getElementById(id);}
+function tk(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+var STOPS=[[0x33,0x50,0x8f],[0x1f,0x8a,0x9a],[0x62,0xc2,0xa2],[0xf2,0xc1,0x4e],[0xff,0xf1,0xbd]];
+function ramp(t,out,o){var x=t*(STOPS.length-1),i=Math.min(x|0,STOPS.length-2),f=x-i,a=STOPS[i],b=STOPS[i+1];
+  out[o]=(a[0]+(b[0]-a[0])*f)/255;out[o+1]=(a[1]+(b[1]-a[1])*f)/255;out[o+2]=(a[2]+(b[2]-a[2])*f)/255;}
+
+function Stage3D(stage,home,target){
+  if(!window.THREE){stage.innerHTML='<div class="err">3D描画の部品（three.min.js）を読み込めませんでした。このファイルと同じフォルダに three.min.js があるか確かめてください。</div>';return null;}
+  var renderer;
+  try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}
+  catch(e){stage.innerHTML='<div class="err">このブラウザでは WebGL が使えないため、3D表示ができません。</div>';return null;}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  stage.insertBefore(renderer.domElement,stage.firstChild);
+  var scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(40,1,0.05,200);
+  scene.add(new THREE.AmbientLight(0xffffff,0.72));
+  var sun=new THREE.DirectionalLight(0xffffff,0.45);scene.add(sun);
+  var cam={th:home.th,ph:home.ph,dist:home.dist},labels=[],dirty=true,sw=1,sh=1,tmp=new THREE.Vector3();
+  function resize(){sw=stage.clientWidth;sh=stage.clientHeight;if(!sw||!sh)return;renderer.setSize(sw,sh,false);camera.aspect=sw/sh;camera.updateProjectionMatrix();dirty=true;}
+  function frame(){
+    requestAnimationFrame(frame);if(!dirty)return;dirty=false;
+    var sp=Math.sin(cam.ph);
+    camera.position.set(target.x+cam.dist*sp*Math.sin(cam.th),target.y+cam.dist*Math.cos(cam.ph),target.z+cam.dist*sp*Math.cos(cam.th));
+    camera.lookAt(target);sun.position.copy(camera.position);
+    renderer.render(scene,camera);
+    for(var i=0;i<labels.length;i++){var L=labels[i],ok=false;
+      if(L.show){tmp.copy(L.pos).project(camera);var x=(tmp.x+1)/2*sw,y=(1-tmp.y)/2*sh;ok=tmp.z<1&&x>16&&x<sw-16&&y>12&&y<sh-12;
+        L.el.style.transform='translate(-50%,-50%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px)';}
+      L.el.style.visibility=ok?'visible':'hidden';}
+  }
+  var pts={},pinch=0;
+  stage.addEventListener('pointerdown',function(e){if(e.target.tagName==='BUTTON')return;pts[e.pointerId]={x:e.clientX,y:e.clientY};try{stage.setPointerCapture(e.pointerId);}catch(_){ }});
+  stage.addEventListener('pointermove',function(e){var p=pts[e.pointerId];if(!p)return;var ids=Object.keys(pts);
+    if(ids.length===1){cam.th-=(e.clientX-p.x)*0.008;cam.ph=Math.min(Math.max(cam.ph-(e.clientY-p.y)*0.008,0.08),Math.PI-0.08);}
+    p.x=e.clientX;p.y=e.clientY;
+    if(ids.length===2){var a=pts[ids[0]],b=pts[ids[1]],dd=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)cam.dist=Math.min(Math.max(cam.dist*pinch/dd,home.dist*0.4),home.dist*2.5);pinch=dd;}
+    dirty=true;});
+  function up(e){delete pts[e.pointerId];pinch=0;}
+  stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+  stage.addEventListener('wheel',function(e){e.preventDefault();cam.dist=Math.min(Math.max(cam.dist*Math.exp(e.deltaY*0.001),home.dist*0.4),home.dist*2.5);dirty=true;},{passive:false});
+  var rb=stage.querySelector('.reset');if(rb)rb.addEventListener('click',function(){cam.th=home.th;cam.ph=home.ph;cam.dist=home.dist;dirty=true;});
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);else window.addEventListener('resize',resize);
+  resize();frame();
+  return {
+    scene:scene,camera:camera,
+    redraw:function(){dirty=true;},
+    label:function(text,cls){var d=document.createElement('div');d.className='lbl '+(cls||'');d.textContent=text;stage.appendChild(d);
+      var L={el:d,pos:new THREE.Vector3(),show:true};labels.push(L);return L;},
+    line:function(color,dashed,opacity){
+      var m=dashed?new THREE.LineDashedMaterial({color:color,dashSize:0.06,gapSize:0.04}):new THREE.LineBasicMaterial({color:color});
+      if(opacity){m.transparent=true;m.opacity=opacity;}
+      var l=new THREE.Line(new THREE.BufferGeometry(),m);l.frustumCulled=false;scene.add(l);
+      l.set=function(p){l.geometry.setFromPoints(p);if(dashed)l.computeLineDistances();};return l;}
+  };
+}
+
+/* small line chart on a canvas inside the element #id */
+function plot(id,series,o){
+  var box=$(id),cv=box.querySelector('canvas'),w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  var c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  var ml=46,mr=10,mt=16,mb=36,pw=w-ml-mr,ph=h-mt-mb;
+  function X(x){return ml+(x-o.xmin)/(o.xmax-o.xmin)*pw;}
+  function Y(y){return mt+(o.ymax-y)/(o.ymax-o.ymin)*ph;}
+  var font=tk('--font-body')||'sans-serif';
+  c.font='11px '+font;c.lineWidth=1;c.strokeStyle=tk('--line');c.fillStyle=tk('--ink-2');
+  c.textAlign='right';c.textBaseline='middle';
+  o.yt.forEach(function(v){c.beginPath();c.moveTo(ml,Y(v));c.lineTo(w-mr,Y(v));c.stroke();c.fillText(o.yf?o.yf(v):String(v),ml-6,Y(v));});
+  c.textAlign='center';c.textBaseline='top';
+  o.xt.forEach(function(v){c.beginPath();c.moveTo(X(v),mt+ph);c.lineTo(X(v),mt+ph+4);c.stroke();c.fillText(o.xf?o.xf(v):String(v),X(v),mt+ph+6);});
+  c.fillText(o.xlabel,ml+pw/2,h-14);
+  (o.marks||[]).forEach(function(m){c.strokeStyle=tk(m.color);c.fillStyle=tk(m.color);c.setLineDash([4,3]);c.beginPath();c.moveTo(X(m.x),mt);c.lineTo(X(m.x),mt+ph);c.stroke();c.setLineDash([]);
+    c.textBaseline='bottom';c.fillText(m.label,Math.min(Math.max(X(m.x),ml+16),w-mr-16),mt-2);c.textBaseline='top';});
+  c.save();c.beginPath();c.rect(ml,mt,pw,ph);c.clip();c.lineJoin='round';
+  series.forEach(function(s){c.beginPath();c.strokeStyle=tk(s.color);c.lineWidth=s.width||1.8;c.setLineDash(s.dash||[]);
+    for(var i=0;i<s.x.length;i++){var y=Y(Math.max(s.y[i],o.ymin-(o.ymax-o.ymin)*0.1)),x=X(s.x[i]);if(i)c.lineTo(x,y);else c.moveTo(x,y);}
+    c.stroke();});
+  c.restore();c.setLineDash([]);
+}
+function watchPlots(ids,fn){
+  if(window.ResizeObserver){var ro=new ResizeObserver(fn);ids.forEach(function(i){ro.observe($(i));});}
+  var mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',fn);
+}
+/* slider bound to S[key]; returns a setter used by presets */
+function bindSlider(id,S,key,fmt,cb){var el=$(id),out=$('v-'+id);
+  function show(){out.textContent=fmt(S[key]);}
+  el.addEventListener('input',function(){S[key]=parseFloat(el.value);show();cb();});
+  el.value=S[key];show();
+  return function(v){S[key]=v;el.value=v;show();};}
+function bindSeg(id,attr,cb){var box=$(id);
+  function press(v){Array.prototype.forEach.call(box.children,function(c){c.setAttribute('aria-pressed',c.getAttribute(attr)===String(v)?'true':'false');});}
+  box.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var v=b.getAttribute(attr);press(v);cb(v);});
+  return press;}
+function sgn(v,d){var a=Math.abs(v).toFixed(d);return (v<0&&parseFloat(a)!==0?'−':'')+a;}
+(function(){
+  var st=Stage3D($('stage'),{th:0.5,ph:57*DEG,dist:8.2},new THREE.Vector3(0,0.15,0));if(!st)return;
+  var S={L:60,x:20,y:30,h:6,rm:50},K=1/40,EXT=120,NPX=240,scene=st.scene,GREY=0x8a94a0;
+
+  var cv=document.createElement('canvas');cv.width=cv.height=NPX;
+  var cx=cv.getContext('2d'),img=cx.createImageData(NPX,NPX);
+  var tex=new THREE.CanvasTexture(cv);tex.minFilter=THREE.LinearFilter;
+  var plane=new THREE.Mesh(new THREE.PlaneGeometry(2*EXT*K,2*EXT*K),new THREE.MeshBasicMaterial({map:tex,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+  plane.rotation.x=-Math.PI/2;scene.add(plane);
+
+  (function(){var p=[],e=EXT*K;for(var g=-EXT;g<=EXT;g+=20){p.push(new THREE.Vector3(g*K,0,-e),new THREE.Vector3(g*K,0,e),new THREE.Vector3(-e,0,g*K),new THREE.Vector3(e,0,g*K));}
+    var m=new THREE.LineBasicMaterial({color:GREY,transparent:true,opacity:0.35});
+    var l=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(p),m);l.frustumCulled=false;scene.add(l);})();
+
+  var NT=48,NF=20,epos=new Float32Array((NT+1)*(NF+1)*3),eidx=[];
+  for(var i=0;i<NT;i++)for(var j=0;j<NF;j++){var a=i*(NF+1)+j,b=a+NF+1;eidx.push(a,b,b+1,a,b+1,a+1);}
+  var egeo=new THREE.BufferGeometry();egeo.setAttribute('position',new THREE.BufferAttribute(epos,3));egeo.setIndex(eidx);
+  var efill=new THREE.Mesh(egeo,new THREE.MeshBasicMaterial({color:GREY,transparent:true,opacity:0.10,side:THREE.DoubleSide,depthWrite:false}));
+  var ewire=new THREE.Mesh(egeo,new THREE.MeshBasicMaterial({color:GREY,wireframe:true,transparent:true,opacity:0.4}));
+  efill.frustumCulled=ewire.frustumCulled=false;scene.add(efill);scene.add(ewire);
+
+  function ball(color){var m=new THREE.Mesh(new THREE.SphereGeometry(0.07,16,12),new THREE.MeshBasicMaterial({color:color}));scene.add(m);return m;}
+  var bT=ball(0xe58a1a),bR=ball(0x3f7fe0),bG=ball(0xd6509a);
+  var lT=st.line(0xe58a1a,false),lR=st.line(0x3f7fe0,false),lB=st.line(GREY,true),lD=st.line(GREY,true);
+  var tT=st.label('送信','beam'),tR=st.label('受信','by'),tG=st.label('目標','el');
+
+  function update(){
+    var c=S.L/2,dxT=S.x+c,dxR=S.x-c,q=S.y*S.y+S.h*S.h;
+    var RT=Math.sqrt(dxT*dxT+q),RR=Math.sqrt(dxR*dxR+q),sum=RT+RR;
+    var a=sum/2,b=Math.sqrt(Math.max(a*a-c*c,0));
+    var n=0;for(var i=0;i<=NT;i++){var t=Math.PI*i/NT,ct=Math.cos(t),s=Math.sin(t);
+      for(var j=0;j<=NF;j++){var f=-Math.PI/2+Math.PI*j/NF;epos[n++]=a*ct*K;epos[n++]=b*s*Math.cos(f)*K;epos[n++]=-b*s*Math.sin(f)*K;}}
+    egeo.attributes.position.needsUpdate=true;
+
+    var d=img.data,k40=40*Math.log10(S.rm),h2=S.h*S.h,o=0;
+    for(var py=0;py<NPX;py++){var gy=EXT-(py+0.5)/NPX*2*EXT,gq=gy*gy+h2;
+      for(var px=0;px<NPX;px++){var gx=(px+0.5)/NPX*2*EXT-EXT,p1=(gx+c)*(gx+c)+gq,p2=(gx-c)*(gx-c)+gq;
+        var sn=k40-10*Math.log10(Math.max(p1*p2,1e-9)),al=0,r=31,g=138,bl=154;
+        if(sn>=20)al=225;else if(sn>=10)al=150;else if(sn>=0)al=92;else if(sn>=-10){al=46;r=138;g=148;bl=160;}
+        d[o++]=r;d[o++]=g;d[o++]=bl;d[o++]=al;}}
+    cx.putImageData(img,0,0);tex.needsUpdate=true;plane.position.y=S.h*K;
+
+    var pT=new THREE.Vector3(-c*K,0,0),pR=new THREE.Vector3(c*K,0,0),pG=new THREE.Vector3(S.x*K,S.h*K,-S.y*K);
+    bT.position.copy(pT);bR.position.copy(pR);bG.position.copy(pG);
+    lT.set([pT,pG]);lR.set([pG,pR]);lB.set([pT,pR]);lD.set([pG,new THREE.Vector3(pG.x,0,pG.z)]);
+    tT.pos.set(pT.x-0.12,0.22,0.12);tR.pos.set(pR.x+0.12,0.22,0.12);tG.pos.set(pG.x,pG.y+0.24,pG.z);
+
+    var beta=0;if(RT>1e-6&&RR>1e-6){var dot=(-dxT*-dxR+q)/(RT*RR);beta=Math.acos(Math.min(Math.max(dot,-1),1));}
+    var snr=k40-20*Math.log10(Math.max(RT*RR,1e-9));
+    $('o-rt').textContent=RT.toFixed(1);$('o-rr').textContent=RR.toFixed(1);$('o-sum').textContent=sum.toFixed(1);
+    $('o-beta').textContent=(beta/DEG).toFixed(1);$('o-snr').textContent=sgn(snr,1);
+    var e=$('o-det');e.textContent=snr>=0?'できる':'できない';e.className=snr>=0?'pill':'pill warn';
+    var cb=Math.cos(beta/2);$('o-res').textContent=cb<0.02?'∞':(1/cb).toFixed(2);
+    var ratio=S.L/(2*S.rm),sh=$('o-shape');
+    if(S.L===0){sh.textContent='円（ふつうのレーダ）';sh.className='pill';}
+    else if(ratio<0.98){sh.textContent='ひとつながり';sh.className='pill';}
+    else if(ratio<=1.02){sh.textContent='くびれの限界';sh.className='pill warn';}
+    else{sh.textContent='2 つに分離';sh.className='pill warn';}
+    st.redraw();
+  }
+
+  var km=function(v){return v+' km';};
+  var set={L:bindSlider('L',S,'L',km,update),x:bindSlider('x',S,'x',km,update),y:bindSlider('y',S,'y',km,update),
+    h:bindSlider('h',S,'h',function(v){return v.toFixed(1)+' km';},update),rm:bindSlider('rm',S,'rm',km,update)};
+  var PRE={mono:{L:0,x:20,y:35,h:6,rm:50},std:{L:60,x:20,y:30,h:6,rm:50},split:{L:130,x:55,y:10,h:6,rm:50},fwd:{L:60,x:5,y:0,h:0.5,rm:50}};
+  $('seg-p').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var P=PRE[b.getAttribute('data-p')];for(var k in P)set[k](P[k]);update();});
+  update();
+})();
+</script>
+</body>
+</html>

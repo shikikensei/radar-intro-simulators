@@ -124,6 +124,18 @@ ul.pl{margin:4px 0 8px;padding-left:22px}
 <p>アンテナ面を基準に方位と仰角を指定すると、平面フェーズドアレイのビームの立体的な形（アレイファクタ × 素子パターン cos θ）を表示します。素子数、素子間隔、重み付けを変えて、3 dB 幅、走査損失、グレーティングローブの有無を確かめられます。</p>
 <p class="sym">関係する回：<a href="07_phased_array.html">第7回</a>、<a href="m05_array_practice.html">中級 第5回</a>　描画に three.js（同じフォルダに同梱）を使用</p>
 <p><a class="btn primary" href="beam-3d-viewer/index.html">ビューアを開く →</a></p></section>
+<section class="card sim"><div class="sim-h"><span class="no">番外</span><h2>バイスタティック幾何ビューア <small>送信と受信を離したときの幾何を立体で見る</small></h2></div>
+<p>送信と受信を離れた場所に置いたレーダについて、距離和が一定になる回転楕円体と、S/N が等しくなる範囲（カッシーニの卵形）を立体で表示します。基線長と目標の位置を変えて、バイスタティック角、距離分解能の変化、探知域の形を確かめられます。</p>
+<p class="sym">関係する回：<a href="15_radar_equation.html">第15回</a>　描画に three.js（同じフォルダに同梱）を使用</p>
+<p><a class="btn primary" href="bistatic-viewer/index.html">ビューアを開く →</a></p></section>
+<section class="card sim"><div class="sim-h"><span class="no">番外</span><h2>DBF ヌル形成ビューア <small>妨害の方向にヌルができる様子を見る</small></h2></div>
+<p>妨害波の到来方向を置くと、デジタルビームフォーミング（DBF）の重み付けによって、受信パターンのその方向にヌルが形成される様子を、立体と断面で表示します。妨害の数・方向・電力と素子数を変えて、信号対（妨害＋雑音）比の改善を確かめられます。</p>
+<p class="sym">関係する回：<a href="07_phased_array.html">第7回</a>、<a href="12_eccm.html">第12回</a>　描画に three.js（同じフォルダに同梱）を使用</p>
+<p><a class="btn primary" href="dbf-null-viewer/index.html">ビューアを開く →</a></p></section>
+<section class="card sim"><div class="sim-h"><span class="no">番外</span><h2>あいまいさ関数 3D ビューア <small>波形ごとの遅延・ドップラ応答を立体で見る</small></h2></div>
+<p>送信波形（単純パルス、チャープ、バーカー符号 13、パルス列）を選ぶと、整合フィルタの出力が遅延とドップラの偏差に対してどのような形になるか（アンビギュイティ関数）を、立体と断面で表示します。</p>
+<p class="sym">関係する回：<a href="01_pulse_compression.html">第1回</a>、<a href="m03_waveform_ambiguity.html">中級 第3回</a>　描画に three.js（同じフォルダに同梱）を使用</p>
+<p><a class="btn primary" href="ambiguity-3d-viewer/index.html">ビューアを開く →</a></p></section>
 </div>
 
 <h2 class="sec">1 つのステップの進め方</h2>
