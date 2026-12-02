@@ -117,6 +117,15 @@ ul.pl{margin:4px 0 8px;padding-left:22px}
 <div class="cards">
 '''+mcards+'''</div>
 
+<h2 class="sec">番外：単体のツール</h2>
+<p>回の構成（問い・予想・ミッション）を持たない、単体の表示ツールです。</p>
+<div class="cards">
+<section class="card sim"><div class="sim-h"><span class="no">番外</span><h2>フェーズドアレイ 3D ビームビューア <small>平面アレイのビームを立体で見る</small></h2></div>
+<p>アンテナ面を基準に方位と仰角を指定すると、平面フェーズドアレイのビームの立体的な形（アレイファクタ × 素子パターン cos θ）を表示します。素子数、素子間隔、重み付けを変えて、3 dB 幅、走査損失、グレーティングローブの有無を確かめられます。</p>
+<p class="sym">関係する回：<a href="07_phased_array.html">第7回</a>、<a href="m05_array_practice.html">中級 第5回</a>　描画に three.js（同じフォルダに同梱）を使用</p>
+<p><a class="btn primary" href="beam-3d-viewer/index.html">ビューアを開く →</a></p></section>
+</div>
+
 <h2 class="sec">1 つのステップの進め方</h2>
 <div class="how">
  <div><b><span>1</span>問いを読む</b>操作部の最上部に、そのステップの「問い」が表示されます。</div>

@@ -11,6 +11,7 @@
 
 - `docs/`：完成した HTML（GitHub Pages の公開元）。**手で直さない。** `src/` を直して組み立てる。
 - `src/framework/`：共通の部品。`src/episodes/`：回ごとの計算部分（`cN_core.js`）とステップ定義（`sN_steps.js`）。`src/build/`：組み立てスクリプト。
+- `docs/beam-3d-viewer/`：番外のツール（フェーズドアレイ 3D ビームビューア）。**ここだけは組み立てず、`index.html` を直接置いてある。** three.js r128 を同梱（`three.min.js`）し、CDN と Web フォントは使わない。目次のカードは `build_index2.py` の中に直接書いてある。
 - `src/generated/`、`tests/_shots/`：途中で作るファイル（git に入れない）。
 - `tests/`：ブラウザの自動操作テスト。`reports/`：作成報告。
 - `task/`：作業の指示書（どんな指示で作ったかの記録）。
