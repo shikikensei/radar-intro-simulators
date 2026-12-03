@@ -129,9 +129,13 @@ ul.pl{margin:4px 0 8px;padding-left:22px}
 <p class="sym">関係する回：<a href="15_radar_equation.html">第15回</a>　描画に three.js（同じフォルダに同梱）を使用</p>
 <p><a class="btn primary" href="bistatic-viewer/index.html">ビューアを開く →</a></p></section>
 <section class="card sim"><div class="sim-h"><span class="no">番外</span><h2>DBF ヌル形成ビューア <small>妨害の方向にヌルができる様子を見る</small></h2></div>
-<p>妨害波の到来方向を置くと、デジタルビームフォーミング（DBF）の重み付けによって、受信パターンのその方向にヌルが形成される様子を、立体と断面で表示します。妨害の数・方向・電力と素子数を変えて、信号対（妨害＋雑音）比の改善を確かめられます。</p>
+<p>妨害波の到来方向を置くと、デジタルビームフォーミング（DBF）の重み付けによって、受信パターンのその方向にヌルが形成される様子を、立体と断面で表示します。妨害の数・方向・電力と素子数を変えて、信号対（妨害＋雑音）比の改善を確かめられます。ヌルが形成されるしくみは、次の「適応ヌル形成 しくみビューア」で扱います。</p>
 <p class="sym">関係する回：<a href="07_phased_array.html">第7回</a>、<a href="12_eccm.html">第12回</a>　描画に three.js（同じフォルダに同梱）を使用</p>
 <p><a class="btn primary" href="dbf-null-viewer/index.html">ビューアを開く →</a></p></section>
+<section class="card sim"><div class="sim-h"><span class="no">番外</span><h2>適応ヌル形成 しくみビューア <small>ヌルが形成されるしくみを分けて見る</small></h2></div>
+<p>適応ビームフォーミングが受信データから妨害の方向を学習してヌルを形成するまでを、直線アレイを例に、(1) 適応前のビームから妨害方向のビームを減算する過程、(2) 共分散行列の固有値、(3) 固有ビーム、(4) 学習サンプル数と損失の関係に分けて表示します。共分散行列が既知の場合とサンプルから推定する場合を切り替えられ、対角荷重の効果と、目標の信号が学習サンプルに混入する影響も確かめられます。</p>
+<p class="sym">関係する回：<a href="07_phased_array.html">第7回</a>、<a href="12_eccm.html">第12回</a>　外部のライブラリは不使用（1 つのファイルで動作）</p>
+<p><a class="btn primary" href="anbf-viewer/index.html">ビューアを開く →</a></p></section>
 <section class="card sim"><div class="sim-h"><span class="no">番外</span><h2>あいまいさ関数 3D ビューア <small>波形ごとの遅延・ドップラ応答を立体で見る</small></h2></div>
 <p>送信波形（単純パルス、チャープ、バーカー符号 13、パルス列）を選ぶと、整合フィルタの出力が遅延とドップラの偏差に対してどのような形になるか（アンビギュイティ関数）を、立体と断面で表示します。</p>
 <p class="sym">関係する回：<a href="01_pulse_compression.html">第1回</a>、<a href="m03_waveform_ambiguity.html">中級 第3回</a>　描画に three.js（同じフォルダに同梱）を使用</p>

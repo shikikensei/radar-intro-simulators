@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>適応ヌル形成 しくみビューア</title>
+<style>
+:root{
+  /* layout: 3D stage first, readouts beside it, controls under the readouts; prose last */
+  --bg:#f3f5f7;
+  --panel:#ffffff;
+  --ink:#16202b;
+  --ink-2:#5b6875;
+  --line:#d5dbe2;
+  --accent:#d9780a;
+  --by:#2f6fd6;
+  --el:#c23a86;
+  --gl:#cf3f38;
+  --warn-bg:#fdecd2;
+  --warn-ink:#8a4a00;
+  --ok-bg:#e2f1ea;
+  --ok-ink:#17613f;
+  --font-body:"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif;
+  --font-num:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#93a1b0;--line:#2b3744;
+    --accent:#f0a03c;--by:#6aa3f5;--el:#ee7fb8;--gl:#ff7b72;
+    --warn-bg:#4a3413;--warn-ink:#ffd08a;--ok-bg:#173a2b;--ok-ink:#8fdcb4;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#93a1b0;--line:#2b3744;
+  --accent:#f0a03c;--by:#6aa3f5;--el:#ee7fb8;--gl:#ff7b72;
+  --warn-bg:#4a3413;--warn-ink:#ffd08a;--ok-bg:#173a2b;--ok-ink:#8fdcb4;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 32px;display:flex;flex-direction:column;gap:16px}
+header h1{font-size:20px;font-weight:600;margin:0;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--ink-2);font-size:13px;max-width:65ch}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:900px){.grid{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.main{display:flex;flex-direction:column;gap:16px;min-width:0}
+.stage{position:relative;height:360px;overflow:hidden;touch-action:none;cursor:grab}
+.stage:active{cursor:grabbing}
+@media (min-width:900px){.stage{height:540px}}
+.stage canvas{display:block;width:100%;height:100%}
+.lbl{position:absolute;left:0;top:0;font-size:12px;font-weight:500;padding:1px 6px;border-radius:4px;background:var(--panel);border:1px solid var(--line);white-space:nowrap;pointer-events:none;transform:translate(-50%,-50%)}
+.lbl.beam{color:var(--accent)}
+.lbl.by{color:var(--by)}
+.lbl.el{color:var(--el)}
+.lbl.glb{color:var(--gl);border-color:var(--gl)}
+.lbl.dim{color:var(--ink-2);font-weight:400}
+.hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--ink-2);pointer-events:none}
+.reset{position:absolute;right:10px;top:10px}
+button{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--ink-2)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.legend .bar{flex:1;min-width:120px;height:10px;border-radius:3px;background:linear-gradient(90deg,#33508f,#1f8a9a,#62c2a2,#f2c14e,#fff1bd)}
+.legend .num{font-family:var(--font-num)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.side{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);overflow:hidden}
+.tile{background:var(--panel);padding:12px 14px}
+.tile.wide{grid-column:1/-1}
+.tile .k{font-size:12px;color:var(--ink-2)}
+.tile .v{font-family:var(--font-num);font-size:21px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.3}
+.tile .v small{font-size:13px;font-weight:400;color:var(--ink-2)}
+.pill{display:inline-block;font-family:var(--font-body);font-size:13px;font-weight:500;padding:2px 10px;border-radius:999px;background:var(--ok-bg);color:var(--ok-ink)}
+.pill.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.ctrl{padding:14px;display:flex;flex-direction:column;gap:14px}
+.ctrl h2{font-size:13px;font-weight:600;margin:0;color:var(--ink-2)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
+.row label{font-size:14px;display:flex;align-items:center;gap:6px}
+.row output{font-family:var(--font-num);font-size:14px;font-variant-numeric:tabular-nums;min-width:5ch;text-align:right}
+.row input[type=range]{grid-column:1/-1;width:100%;margin:0;accent-color:var(--accent);height:28px}
+.row[hidden]{display:none}
+.sub{font-size:14px;margin-bottom:6px}
+.sw{width:10px;height:10px;border-radius:2px;display:inline-block;flex:none}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:500}
+.chk{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
+.chk input{width:18px;height:18px;accent-color:var(--gl);margin:0}
+hr{border:0;border-top:1px solid var(--line);margin:0;width:100%}
+.plotcard{padding:12px 14px}
+.plotcard h2{font-size:13px;font-weight:600;margin:0 0 6px;color:var(--ink-2)}
+.plot{width:100%;height:200px}
+.plot canvas{display:block;width:100%;height:100%}
+.plots2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+@media (min-width:620px){.plots2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gllist{margin:0;padding:0;list-style:none;font-family:var(--font-num);font-size:13px;font-variant-numeric:tabular-nums}
+.gllist li{padding:2px 0}
+.prose{display:flex;flex-direction:column;gap:18px;max-width:68ch}
+.prose h2{font-size:17px;font-weight:600;margin:0}
+.prose h3{font-size:15px;font-weight:600;margin:0 0 4px}
+.prose p{margin:0}
+.prose p+p{margin-top:8px}
+.prose ul{margin:4px 0 0;padding-left:1.2em}
+.prose li{margin:2px 0}
+.eq{font-family:var(--font-num);font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:8px 0;overflow-x:auto;white-space:nowrap}
+.note{font-size:13px;color:var(--ink-2);margin:0;max-width:65ch}
+.err{padding:24px;font-size:14px}
+.plot.tall{height:270px}
+.ctrl .btnrow{display:flex;gap:6px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>適応ヌル形成 しくみビューア</h1>
+    <p>適応ビームフォーミングが、受信データから妨害の方向を学び、ヌルを作るまでを分けて見せます。固有値、固有ビーム、引き算、学習サンプルの数の影響を順に確かめられます。</p>
+  </header>
+
+  <div class="grid">
+    <div class="main">
+      <div class="card plotcard">
+        <h2>① 引き算でヌルができる</h2>
+        <div class="plot tall" id="p-main"><canvas role="img" aria-label="角度に対するパターン。適応前のビーム、そこから引くビーム、引いた結果の適応後のビームを重ねて表示"></canvas></div>
+        <div class="legend" style="border-top:0;padding:6px 0 0">
+          <span><span class="sw" style="background:var(--ink-2)"></span>適応前（破線）</span>
+          <span><span class="sw" style="background:var(--gl)"></span>引くビーム</span>
+          <span><span class="sw" style="background:var(--accent)"></span>適応後 = 適応前 − 引くビーム</span>
+        </div>
+      </div>
+      <div class="plots2">
+        <div class="card plotcard">
+          <h2>② 共分散行列の固有値</h2>
+          <div class="plot" id="p-eig"><canvas role="img" aria-label="共分散行列の固有値を大きい順に並べた棒グラフ"></canvas></div>
+          <div class="legend" style="border-top:0;padding:6px 0 0">
+            <span><span class="sw" style="background:var(--gl)"></span>妨害とみなす固有値</span>
+            <span><span class="sw" style="background:var(--ink-2)"></span>雑音の固有値</span>
+          </div>
+        </div>
+        <div class="card plotcard">
+          <h2>③ 大きい固有値の固有ビーム</h2>
+          <div class="plot" id="p-eb"><canvas role="img" aria-label="大きい固有値に対応する固有ベクトルを重みにしたときのパターン"></canvas></div>
+          <div class="legend" style="border-top:0;padding:6px 0 0">
+            <span><span class="sw" style="background:var(--by)"></span>1 番目</span>
+            <span><span class="sw" style="background:var(--el)"></span>2 番目</span>
+            <span><span class="sw" style="background:var(--ok-ink)"></span>3 番目</span>
+          </div>
+        </div>
+      </div>
+      <div class="card plotcard">
+        <h2>④ 学習サンプルの数と、理想からの損失（試行 16 回の平均）</h2>
+        <div class="plot" id="p-lc"><canvas role="img" aria-label="学習サンプルの数に対する、理想の重みからの損失"></canvas></div>
+        <div class="legend" style="border-top:0;padding:6px 0 0">
+          <span><span class="sw" style="background:var(--accent)"></span>今の設定での平均</span>
+          <span><span class="sw" style="background:var(--ink-2)"></span>理論（対角荷重なし、目標の混入なし。破線）</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card tiles" aria-live="polite">
+        <div class="tile"><div class="k">適応前（妨害なしの上限比）</div><div class="v"><span id="o-q">–</span><small> dB</small></div></div>
+        <div class="tile"><div class="k">適応後</div><div class="v"><span id="o-a">–</span><small> dB</small></div></div>
+        <div class="tile"><div class="k">理想の重みなら</div><div class="v"><span id="o-o">–</span><small> dB</small></div></div>
+        <div class="tile"><div class="k">理想からの損失</div><div class="v"><span id="o-l">–</span><small> dB</small></div></div>
+        <div class="tile"><div class="k">妨害とみなした固有値の数</div><div class="v"><span id="o-n">–</span></div></div>
+        <div class="tile"><div class="k">学習サンプル ÷ 素子数</div><div class="v"><span id="o-kn">–</span></div></div>
+        <div class="tile wide"><div class="k">妨害方向の利得（適応前 → 適応後、目標方向比）</div><ul class="gllist" id="o-jl"><li>–</li></ul></div>
+      </div>
+
+      <div class="card ctrl">
+        <h2>共分散行列の求め方</h2>
+        <div class="seg" id="seg-mode">
+          <button type="button" data-mode="ideal" aria-pressed="true">正確に知っている（理想）</button>
+          <button type="button" data-mode="smi" aria-pressed="false">受信サンプルから推定</button>
+        </div>
+        <div class="row"><label for="K">学習サンプルの数</label><output id="v-K" for="K"></output><input id="K" type="range" min="2" max="192" step="1"></div>
+        <div class="row"><label for="dl">対角荷重（雑音レベル比）</label><output id="v-dl" for="dl"></output><input id="dl" type="range" min="-21" max="30" step="1"></div>
+        <div class="btnrow"><button type="button" id="redraw">サンプルを取り直す</button></div>
+        <div>
+          <div class="sub">試してみる</div>
+          <div class="seg" id="seg-p">
+            <button type="button" data-p="ok">サンプルが十分</button>
+            <button type="button" data-p="few">サンプル不足</button>
+            <button type="button" data-p="load">対角荷重で直す</button>
+            <button type="button" data-p="tgt">目標が混ざる</button>
+            <button type="button" data-p="main">主ビーム内の妨害</button>
+          </div>
+        </div>
+        <hr>
+        <h2>目標</h2>
+        <div class="row"><label for="th0"><span class="sw" style="background:var(--accent)"></span>目標（主ビーム）の方向</label><output id="v-th0" for="th0"></output><input id="th0" type="range" min="-60" max="60" step="1"></div>
+        <label class="chk"><input type="checkbox" id="tin">学習サンプルに目標の信号が混ざる</label>
+        <div class="row"><label for="tsnr">目標の強さ（素子 1 つでの信号対雑音）</label><output id="v-tsnr" for="tsnr"></output><input id="tsnr" type="range" min="-10" max="30" step="1"></div>
+        <hr>
+        <h2>妨害</h2>
+        <label class="chk"><input type="checkbox" id="j0on">妨害 1</label>
+        <div class="row"><label for="j0th">方向</label><output id="v-j0th" for="j0th"></output><input id="j0th" type="range" min="-80" max="80" step="0.5"></div>
+        <div class="row"><label for="j0jnr">強さ（素子 1 つでの妨害対雑音）</label><output id="v-j0jnr" for="j0jnr"></output><input id="j0jnr" type="range" min="-20" max="60" step="1"></div>
+        <label class="chk"><input type="checkbox" id="j1on">妨害 2</label>
+        <div class="row"><label for="j1th">方向</label><output id="v-j1th" for="j1th"></output><input id="j1th" type="range" min="-80" max="80" step="0.5"></div>
+        <div class="row"><label for="j1jnr">強さ（素子 1 つでの妨害対雑音）</label><output id="v-j1jnr" for="j1jnr"></output><input id="j1jnr" type="range" min="-20" max="60" step="1"></div>
+        <hr>
+        <h2>アンテナ（直線アレイ、素子間隔 0.5 λ）</h2>
+        <div class="row"><label for="N">素子数</label><output id="v-N" for="N"></output><input id="N" type="range" min="8" max="24" step="1"></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="prose">
+    <h2>図の読み方</h2>
+    <div>
+      <h3>① 引き算でヌルができる</h3>
+      <p>適応後の重みは、目標方向の利得を固定したまま、出力の電力（妨害＋雑音）がいちばん小さくなるように決めます。</p>
+      <div class="eq">w = R<sup>−1</sup>s / (s<sup>H</sup>R<sup>−1</sup>s)</div>
+      <p>s は目標方向の位相の並び、R は素子間の共分散行列です。この重みは、「適応前の重み s」から「引くビームの重み」を引いた形に書けます。図の赤い線が引くビームで、妨害の方向では適応前のサイドローブとちょうど同じ高さになっています。同じ高さ、同じ位相のものを引くので、そこだけ応答が消えます。引くビームは目標方向に感度を持たないので、目標の信号は減りません。</p>
+    </div>
+    <div>
+      <h3>② 固有値が「妨害がいくつあるか」を教える</h3>
+      <p>共分散行列の固有値を大きい順に並べると、妨害の数だけ飛び抜けて大きいものが現れ、残りは雑音レベルに並びます。飛び抜けた固有値の大きさは、おおよそ「素子数 × 妨害対雑音」です。素子を足し合わせるぶん、妨害は雑音より目立ちます。妨害の方向も強さも教えていないのに、数と強さがここに現れます。</p>
+    </div>
+    <div>
+      <h3>③ 固有ビームが「どこから来るか」を教える</h3>
+      <p>大きい固有値に対応する固有ベクトルを重みにすると、妨害の方向を向いたビームになります。妨害が 2 つあるときは、それぞれの固有ビームが 2 つの方向の組み合わせになることもありますが、2 本を合わせれば両方の方向を表せます。①の引くビームは、この固有ビームを、適応前のビームが拾っている分だけ足し合わせたものです。</p>
+      <div class="eq">引く重み ∝ Σ<sub>i</sub> ((λ<sub>i</sub> − λ<sub>min</sub>) / (λ<sub>i</sub> + δ))·(e<sub>i</sub><sup>H</sup>s)·e<sub>i</sub></div>
+      <p>λ<sub>i</sub> は固有値、e<sub>i</sub> は固有ベクトル、δ は対角荷重です。固有値が大きいものは係数がほぼ 1 で、まるごと引かれます。雑音レベルのものは係数がほぼ 0 で、引かれません。</p>
+    </div>
+    <div>
+      <h3>④ サンプルが足りないと、雑音まで「妨害」に見える</h3>
+      <p>実際には R を知らないので、受信サンプル x から推定します。</p>
+      <div class="eq">R̂ = (1/K)·Σ x·x<sup>H</sup></div>
+      <p>「受信サンプルから推定」に切り替えると、②の雑音の固有値が平らでなくなり、ばらつきます。サンプルが少ないほど、ばらつきは大きくなります。上の式を見ると、ばらついた雑音の固有値にも 0 でない係数がつきます。つまり、でたらめな向きのビームを余計に引いてしまいます。①でサイドローブが荒れるのはこのためです。</p>
+      <p>損失の平均は、サンプル数 K と素子数 N だけで決まります。</p>
+      <div class="eq">損失の平均 = (K + 2 − N) / (K + 1)　　K ≈ 2N で約 −3 dB</div>
+    </div>
+    <div>
+      <h3>対角荷重は、雑音の固有値のばらつきを見えなくする</h3>
+      <p>R̂ の対角に小さな値 δ を足してから重みを求めます。固有値がすべて δ だけ持ち上がるので、係数の分母が大きくなり、雑音の固有値についた余計な係数が小さくなります。妨害の固有値は δ よりずっと大きいので、ほとんど影響を受けません。「サンプル不足」のあとに「対角荷重で直す」を押すと、サイドローブが落ち着き、損失も減ります。入れすぎると妨害の係数まで小さくなり、弱い妨害のヌルが浅くなります。</p>
+    </div>
+    <div>
+      <h3>目標が学習サンプルに混ざると</h3>
+      <p>R を正確に知っている理想の場合は、目標が混ざっても重みの向きは変わりません。ところがサンプルから推定すると、目標も「大きい固有値」として現れ、推定の誤差のぶんだけ打ち消されてしまいます。目標が強いほど、ひどくなります。目標のいない区間のサンプルで学習する、対角荷重を入れる、という対策をとるのはこのためです。</p>
+    </div>
+    <div>
+      <h3>主ビームの中の妨害</h3>
+      <p>妨害が目標方向に近いと、引くビームと適応前のビームが主ビームの中で重なります。引いた結果、主ビームが削られてピークがずれ、雑音に対する利得も落ちます。「理想の重みなら」の値が下がるのは、推定の問題ではなく、原理的な限界です。</p>
+    </div>
+  </section>
+
+  <p class="note">補足：妨害は雑音状で、方向の違うものどうしは無関係としています。素子ごとの特性のばらつき、帯域の広がり、妨害の時間変化は入れていません。パターンは目標方向を 0 dB としています。信号対（妨害＋雑音）は、妨害がないときに得られる上限に対する比です。数値は説明用に置いたもので、実在の装置の値ではありません。もとにした資料：Radar Handbook 第3版 第24章（電子防護）、第13章（フェーズドアレイ）。サンプル数と損失の関係は Reed, Mallett, Brennan (1974) の結果です。</p>
+</div>
+
+<script>
+var DEG=Math.PI/180;
+function $(id){return document.getElementById(id);}
+function tk(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+var STOPS=[[0x33,0x50,0x8f],[0x1f,0x8a,0x9a],[0x62,0xc2,0xa2],[0xf2,0xc1,0x4e],[0xff,0xf1,0xbd]];
+function ramp(t,out,o){var x=t*(STOPS.length-1),i=Math.min(x|0,STOPS.length-2),f=x-i,a=STOPS[i],b=STOPS[i+1];
+  out[o]=(a[0]+(b[0]-a[0])*f)/255;out[o+1]=(a[1]+(b[1]-a[1])*f)/255;out[o+2]=(a[2]+(b[2]-a[2])*f)/255;}
+
+/* small line chart on a canvas inside the element #id */
+function plot(id,series,o){
+  var box=$(id),cv=box.querySelector('canvas'),w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  var c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+  var ml=46,mr=10,mt=16,mb=36,pw=w-ml-mr,ph=h-mt-mb;
+  function X(x){return ml+(x-o.xmin)/(o.xmax-o.xmin)*pw;}
+  function Y(y){return mt+(o.ymax-y)/(o.ymax-o.ymin)*ph;}
+  var font=tk('--font-body')||'sans-serif';
+  c.font='11px '+font;c.lineWidth=1;c.strokeStyle=tk('--line');c.fillStyle=tk('--ink-2');
+  c.textAlign='right';c.textBaseline='middle';
+  o.yt.forEach(function(v){c.beginPath();c.moveTo(ml,Y(v));c.lineTo(w-mr,Y(v));c.stroke();c.fillText(o.yf?o.yf(v):String(v),ml-6,Y(v));});
+  c.textAlign='center';c.textBaseline='top';
+  o.xt.forEach(function(v){c.beginPath();c.moveTo(X(v),mt+ph);c.lineTo(X(v),mt+ph+4);c.stroke();c.fillText(o.xf?o.xf(v):String(v),X(v),mt+ph+6);});
+  c.fillText(o.xlabel,ml+pw/2,h-14);
+  (o.marks||[]).forEach(function(m){c.strokeStyle=tk(m.color);c.fillStyle=tk(m.color);c.setLineDash([4,3]);c.beginPath();c.moveTo(X(m.x),mt);c.lineTo(X(m.x),mt+ph);c.stroke();c.setLineDash([]);
+    c.textBaseline='bottom';c.fillText(m.label,Math.min(Math.max(X(m.x),ml+16),w-mr-16),mt-2);c.textBaseline='top';});
+  c.save();c.beginPath();c.rect(ml,mt,pw,ph);c.clip();c.lineJoin='round';
+  (o.hlines||[]).forEach(function(l){c.strokeStyle=tk(l.color);c.fillStyle=tk(l.color);c.lineWidth=1;c.setLineDash([5,4]);c.beginPath();c.moveTo(ml,Y(l.y));c.lineTo(ml+pw,Y(l.y));c.stroke();c.setLineDash([]);
+    c.textAlign='right';c.textBaseline='bottom';c.fillText(l.label,ml+pw-4,Y(l.y)-2);});
+  series.forEach(function(s){
+    if(s.bars){var bw=pw/s.x.length*0.68;for(var k=0;k<s.x.length;k++){var top=Y(Math.max(s.y[k],o.ymin));c.fillStyle=tk(s.colors?s.colors[k]:s.color);c.fillRect(X(s.x[k])-bw/2,top,bw,mt+ph-top);}return;}
+    c.beginPath();c.strokeStyle=tk(s.color);c.lineWidth=s.width||1.8;c.setLineDash(s.dash||[]);
+    for(var i=0;i<s.x.length;i++){var y=Y(Math.max(s.y[i],o.ymin-(o.ymax-o.ymin)*0.1)),x=X(s.x[i]);if(i)c.lineTo(x,y);else c.moveTo(x,y);}
+    c.stroke();});
+  c.restore();c.setLineDash([]);
+}
+function watchPlots(ids,fn){
+  if(window.ResizeObserver){var ro=new ResizeObserver(fn);ids.forEach(function(i){ro.observe($(i));});}
+  var mq=window.matchMedia('(prefers-color-scheme: dark)');if(mq.addEventListener)mq.addEventListener('change',fn);
+}
+/* slider bound to S[key]; returns a setter used by presets */
+function bindSlider(id,S,key,fmt,cb){var el=$(id),out=$('v-'+id);
+  function show(){out.textContent=fmt(S[key]);}
+  el.addEventListener('input',function(){S[key]=parseFloat(el.value);show();cb();});
+  el.value=S[key];show();
+  return function(v){S[key]=v;el.value=v;show();};}
+function bindSeg(id,attr,cb){var box=$(id);
+  function press(v){Array.prototype.forEach.call(box.children,function(c){c.setAttribute('aria-pressed',c.getAttribute(attr)===String(v)?'true':'false');});}
+  box.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var v=b.getAttribute(attr);press(v);cb(v);});
+  return press;}
+function sgn(v,d){var a=Math.abs(v).toFixed(d);return (v<0&&parseFloat(a)!==0?'−':'')+a;}
+</script>
+<script id="math">
+/* complex linear algebra on N x N matrices stored as two Float64Arrays (real, imaginary), row-major */
+var LA=(function(){
+  function rng(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+  function gauss(r){var u=Math.max(r(),1e-12),v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+  function steer(deg,N){var r=new Float64Array(N),i=new Float64Array(N),k=Math.PI*Math.sin(deg*Math.PI/180);
+    for(var n=0;n<N;n++){var p=k*(n-(N-1)/2);r[n]=Math.cos(p);i[n]=Math.sin(p);}return {r:r,i:i};}
+  function ident(N){var r=new Float64Array(N*N),i=new Float64Array(N*N);for(var n=0;n<N;n++)r[n*N+n]=1;return {r:r,i:i};}
+  function addOuter(A,a,p,N){for(var m=0;m<N;m++)for(var n=0;n<N;n++){A.r[m*N+n]+=p*(a.r[m]*a.r[n]+a.i[m]*a.i[n]);A.i[m*N+n]+=p*(a.i[m]*a.r[n]-a.r[m]*a.i[n]);}}
+  /* sources: [{a:steering, p:power}], noise power 1 */
+  function covTrue(src,N){var A=ident(N);src.forEach(function(s){addOuter(A,s.a,s.p,N);});return A;}
+  function covSample(src,N,K,seed){var rnd=rng(seed),A={r:new Float64Array(N*N),i:new Float64Array(N*N)},x={r:new Float64Array(N),i:new Float64Array(N)},h=Math.SQRT1_2;
+    for(var k=0;k<K;k++){var n;for(n=0;n<N;n++){x.r[n]=gauss(rnd)*h;x.i[n]=gauss(rnd)*h;}
+      for(var s=0;s<src.length;s++){var gr=gauss(rnd)*h,gi=gauss(rnd)*h,q=Math.sqrt(src[s].p),a=src[s].a;if(!q)continue;
+        for(n=0;n<N;n++){x.r[n]+=q*(gr*a.r[n]-gi*a.i[n]);x.i[n]+=q*(gr*a.i[n]+gi*a.r[n]);}}
+      addOuter(A,x,1/K,N);}
+    return A;}
+  function solve(A,b,N,load){var ar=new Float64Array(A.r),ai=new Float64Array(A.i),br=new Float64Array(b.r),bi=new Float64Array(b.i),i,j,k;
+    for(i=0;i<N;i++)ar[i*N+i]+=load;
+    for(i=0;i<N;i++){var p=i,best=0;for(k=i;k<N;k++){var mag=ar[k*N+i]*ar[k*N+i]+ai[k*N+i]*ai[k*N+i];if(mag>best){best=mag;p=k;}}
+      if(p!==i){for(j=0;j<N;j++){var t=ar[i*N+j];ar[i*N+j]=ar[p*N+j];ar[p*N+j]=t;t=ai[i*N+j];ai[i*N+j]=ai[p*N+j];ai[p*N+j]=t;}
+        t=br[i];br[i]=br[p];br[p]=t;t=bi[i];bi[i]=bi[p];bi[p]=t;}
+      var dr=ar[i*N+i],di=ai[i*N+i],dd=dr*dr+di*di;
+      for(k=i+1;k<N;k++){var fr=(ar[k*N+i]*dr+ai[k*N+i]*di)/dd,fi=(ai[k*N+i]*dr-ar[k*N+i]*di)/dd;
+        for(j=i;j<N;j++){ar[k*N+j]-=fr*ar[i*N+j]-fi*ai[i*N+j];ai[k*N+j]-=fr*ai[i*N+j]+fi*ar[i*N+j];}
+        br[k]-=fr*br[i]-fi*bi[i];bi[k]-=fr*bi[i]+fi*br[i];}}
+    var xr=new Float64Array(N),xi=new Float64Array(N);
+    for(i=N-1;i>=0;i--){var sr=br[i],si=bi[i];for(j=i+1;j<N;j++){sr-=ar[i*N+j]*xr[j]-ai[i*N+j]*xi[j];si-=ar[i*N+j]*xi[j]+ai[i*N+j]*xr[j];}
+      dr=ar[i*N+i];di=ai[i*N+i];dd=dr*dr+di*di;xr[i]=(sr*dr+si*di)/dd;xi[i]=(si*dr-sr*di)/dd;}
+    return {r:xr,i:xi};}
+  /* Hermitian eigen-decomposition through the real symmetric 2N x 2N form [[Ar,-Ai],[Ai,Ar]], cyclic Jacobi */
+  function eig(A,N){var n=2*N,M=new Float64Array(n*n),V=new Float64Array(n*n),p,q,k;
+    for(p=0;p<N;p++)for(q=0;q<N;q++){M[p*n+q]=A.r[p*N+q];M[(p+N)*n+q+N]=A.r[p*N+q];M[p*n+q+N]=-A.i[p*N+q];M[(p+N)*n+q]=A.i[p*N+q];}
+    for(p=0;p<n;p++)V[p*n+p]=1;
+    var scale=0;for(p=0;p<n;p++)scale+=M[p*n+p]*M[p*n+p];
+    for(var sweep=0;sweep<40;sweep++){var off=0;for(p=0;p<n;p++)for(q=p+1;q<n;q++)off+=M[p*n+q]*M[p*n+q];if(off<1e-22*scale)break;
+      for(p=0;p<n-1;p++)for(q=p+1;q<n;q++){var apq=M[p*n+q];if(Math.abs(apq)<1e-300)continue;
+        var th=(M[q*n+q]-M[p*n+p])/(2*apq),t=(th>=0?1:-1)/(Math.abs(th)+Math.sqrt(th*th+1)),c=1/Math.sqrt(t*t+1),s=t*c;
+        for(k=0;k<n;k++){var a=M[k*n+p],b=M[k*n+q];M[k*n+p]=c*a-s*b;M[k*n+q]=s*a+c*b;}
+        for(k=0;k<n;k++){a=M[p*n+k];b=M[q*n+k];M[p*n+k]=c*a-s*b;M[q*n+k]=s*a+c*b;}
+        for(k=0;k<n;k++){a=V[k*n+p];b=V[k*n+q];V[k*n+p]=c*a-s*b;V[k*n+q]=s*a+c*b;}}}
+    var ord=[];for(p=0;p<n;p++)ord.push(p);ord.sort(function(x,y){return M[y*n+y]-M[x*n+x];});
+    var val=[],vec=[];for(k=0;k<n;k+=2){var c0=ord[k];val.push(M[c0*n+c0]);var vr=new Float64Array(N),vi=new Float64Array(N);
+      for(p=0;p<N;p++){vr[p]=V[p*n+c0];vi[p]=V[(p+N)*n+c0];}vec.push({r:vr,i:vi});}
+    return {val:val,vec:vec};}
+  /* w^H A w (real) and w^H s (complex) */
+  function quad(w,A,N){var s=0;for(var m=0;m<N;m++){var tr=0,ti=0;for(var n=0;n<N;n++){tr+=A.r[m*N+n]*w.r[n]-A.i[m*N+n]*w.i[n];ti+=A.r[m*N+n]*w.i[n]+A.i[m*N+n]*w.r[n];}s+=w.r[m]*tr+w.i[m]*ti;}return s;}
+  function dot(w,s,N){var r=0,i=0;for(var n=0;n<N;n++){r+=w.r[n]*s.r[n]+w.i[n]*s.i[n];i+=w.r[n]*s.i[n]-w.i[n]*s.r[n];}return {r:r,i:i};}
+  /* MVDR weight scaled so that w^H s = N */
+  function mvdr(A,s,N,load){var tr=0;for(var n=0;n<N;n++)tr+=A.r[n*N+n];var z=solve(A,s,N,load+1e-9*tr/N),h=dot(s,z,N),d=h.r*h.r+h.i*h.i,w={r:new Float64Array(N),i:new Float64Array(N)};
+    for(n=0;n<N;n++){w.r[n]=N*(z.r[n]*h.r+z.i[n]*h.i)/d;w.i[n]=N*(z.i[n]*h.r-z.r[n]*h.i)/d;}return w;}
+  /* output SINR relative to the jammer-free limit N */
+  function sinr(w,s,Rt,N){var h=dot(w,s,N);return (h.r*h.r+h.i*h.i)/quad(w,Rt,N)/N;}
+  return {rng:rng,steer:steer,covTrue:covTrue,covSample:covSample,solve:solve,eig:eig,quad:quad,dot:dot,mvdr:mvdr,sinr:sinr};
+})();
+if(typeof module!=='undefined')module.exports=LA;
+</script>
+<script>
+(function(){
+  var S={mode:'ideal',K:32,dl:-21,N:16,th0:0,tin:false,tsnr:10,seed:7,j:[{on:true,th:-34,jnr:40},{on:true,th:26,jnr:30}]};
+  var TH=[],NT=721;for(var t=0;t<NT;t++)TH.push(-90+t*0.25);
+  var G=null,GN=0;
+  function grid(N){if(GN===N)return;GN=N;G=TH.map(function(d){return LA.steer(d,N);});}
+  function pat(w,N){var out=new Array(NT);for(var t=0;t<NT;t++){var h=LA.dot(w,G[t],N);out[t]=10*Math.log10((h.r*h.r+h.i*h.i)/(N*N)+1e-16);}return out;}
+  function patAt(w,deg,N){var h=LA.dot(w,LA.steer(deg,N),N);return 10*Math.log10((h.r*h.r+h.i*h.i)/(N*N)+1e-30);}
+  function db(v){return 10*Math.log10(Math.max(v,1e-30));}
+  function sources(withTarget){var N=S.N,src=[];S.j.forEach(function(j){src.push({a:LA.steer(j.th,N),p:j.on?Math.pow(10,j.jnr/10):0});});
+    src.push({a:LA.steer(S.th0,N),p:withTarget?Math.pow(10,S.tsnr/10):0});return src;}
+  function load(){return S.dl<=-21?0:Math.pow(10,S.dl/10);}
+
+  var P={},LCX=[0.5,0.75,1,1.25,1.5,2,3,4,6,8];
+  function update(){
+    var N=S.N;grid(N);
+    var s=LA.steer(S.th0,N),Rt=LA.covTrue(sources(false),N);
+    var Ru=S.mode==='ideal'?LA.covTrue(sources(S.tin),N):LA.covSample(sources(S.tin),N,S.K,S.seed);
+    var wa=LA.mvdr(Ru,s,N,load()),wo=LA.mvdr(Rt,s,N,0),ws={r:new Float64Array(N),i:new Float64Array(N)},n;
+    for(n=0;n<N;n++){ws.r[n]=s.r[n]-wa.r[n];ws.i[n]=s.i[n]-wa.i[n];}
+    P.q=pat(s,N);P.a=pat(wa,N);P.s=pat(ws,N);
+    var E=LA.eig(Ru,N),sorted=E.val.slice().sort(function(a,b){return a-b;}),med=sorted[N>>1],nd=0;
+    P.ex=[];P.ey=[];P.ec=[];E.val.forEach(function(v,i){var big=v>4*med&&v>2;if(big)nd++;P.ex.push(i+1);P.ey.push(db(v));P.ec.push(big?'--gl':'--ink-2');});
+    P.emax=Math.max(20,Math.ceil((db(E.val[0])+6)/10)*10);
+    P.eb=[];for(var k=0;k<Math.min(nd,3);k++){var v=E.vec[k],pk=pat(v,N),mx=-1e9;pk.forEach(function(x){if(x>mx)mx=x;});P.eb.push(pk.map(function(x){return x-mx;}));}
+    var rq=LA.sinr(s,s,Rt,N),ra=LA.sinr(wa,s,Rt,N),ro=LA.sinr(wo,s,Rt,N);
+    $('o-q').textContent=sgn(db(rq),1);$('o-a').textContent=sgn(db(ra),1);$('o-o').textContent=sgn(db(ro),1);$('o-l').textContent=sgn(db(ra/ro),1);
+    $('o-n').textContent=String(nd);$('o-kn').textContent=S.mode==='ideal'?'–':(S.K/N).toFixed(2);
+    var html='';S.j.forEach(function(j,i){if(j.on)html+='<li>妨害 '+(i+1)+'：'+sgn(patAt(s,j.th,N),1)+' → '+sgn(patAt(wa,j.th,N),1)+' dB</li>';});
+    $('o-jl').innerHTML=html||'<li>妨害なし</li>';
+    P.lcy=[];P.lct=[];LCX.forEach(function(r,ki){var K=Math.max(2,Math.round(r*N)),m=0,T=16;
+      for(var tr=0;tr<T;tr++){var w=LA.mvdr(LA.covSample(sources(S.tin),N,K,1000+tr*37+ki*101),s,N,load());m+=LA.sinr(w,s,Rt,N)/ro;}
+      P.lcy.push(db(m/T));P.lct.push(K>=N?db((K+2-N)/(K+1)):-99);});
+    draw();
+  }
+  function draw(){if(!P.q)return;var N=S.N;
+    var marks=[{x:S.th0,color:'--accent',label:'目標'}];S.j.forEach(function(j,i){if(j.on)marks.push({x:j.th,color:'--gl',label:'妨害 '+(i+1)});});
+    var ax={xmin:-90,xmax:90,xt:[-90,-60,-30,0,30,60,90],xlabel:'角度（度）',xf:function(v){return sgn(v,0);},yf:function(v){return sgn(v,0)+' dB';}};
+    plot('p-main',[{x:TH,y:P.q,color:'--ink-2',dash:[5,4],width:1.3},{x:TH,y:P.s,color:'--gl',width:1.3},{x:TH,y:P.a,color:'--accent',width:2.1}],
+      Object.assign({ymin:-80,ymax:10,yt:[0,-20,-40,-60,-80],marks:marks},ax));
+    var cols=['--by','--el','--ok-ink'];
+    plot('p-eb',P.eb.map(function(y,i){return {x:TH,y:y,color:cols[i],width:1.6};}),Object.assign({ymin:-50,ymax:5,yt:[0,-10,-20,-30,-40,-50],marks:marks.slice(1)},ax));
+    var et=[];for(var v=-20;v<=P.emax;v+=20)et.push(v);var xt=[1];for(v=4;v<=N;v+=4)xt.push(v);
+    var hl=[{y:0,color:'--ink-2',label:'雑音レベル'}];if(S.dl>-21)hl.push({y:S.dl,color:'--accent',label:'対角荷重'});
+    plot('p-eig',[{bars:true,x:P.ex,y:P.ey,colors:P.ec}],{xmin:0.3,xmax:N+0.7,ymin:-20,ymax:P.emax,xt:xt,yt:et,xlabel:'固有値の順位（大きい順）',xf:function(v){return String(v);},yf:function(v){return sgn(v,0)+' dB';},hlines:hl});
+    var lm=S.mode==='smi'?[{x:Math.min(Math.max(S.K/N,0.5),8),color:'--accent',label:'今のサンプル数'}]:[];
+    plot('p-lc',[{x:LCX,y:P.lct,color:'--ink-2',dash:[5,4],width:1.3},{x:LCX,y:P.lcy,color:'--accent',width:2.1}],
+      {xmin:0.5,xmax:8,ymin:-20,ymax:0,xt:[1,2,3,4,5,6,7,8],yt:[0,-3,-6,-10,-15,-20],xlabel:'学習サンプルの数 ÷ 素子数',xf:function(v){return String(v);},yf:function(v){return sgn(v,0)+' dB';},marks:lm});
+  }
+
+  var deg=function(v){return sgn(v,0)+'°';},deg1=function(v){return sgn(v,1)+'°';},dbt=function(v){return sgn(v,0)+' dB';};
+  var set={K:bindSlider('K',S,'K',function(v){return String(v);},update),dl:bindSlider('dl',S,'dl',function(v){return v<=-21?'なし':sgn(v,0)+' dB';},update),
+    th0:bindSlider('th0',S,'th0',deg,update),tsnr:bindSlider('tsnr',S,'tsnr',dbt,update),N:bindSlider('N',S,'N',function(v){return String(v);},update)};
+  var setJ=[];[0,1].forEach(function(k){var j=S.j[k],cb=$('j'+k+'on');cb.checked=j.on;cb.addEventListener('change',function(){j.on=cb.checked;update();});
+    setJ.push({on:function(v){j.on=v;cb.checked=v;},th:bindSlider('j'+k+'th',j,'th',deg1,update),jnr:bindSlider('j'+k+'jnr',j,'jnr',dbt,update)});});
+  var tin=$('tin');tin.addEventListener('change',function(){S.tin=tin.checked;update();});
+  var pressMode=bindSeg('seg-mode','data-mode',function(v){S.mode=v;update();});
+  $('redraw').addEventListener('click',function(){S.seed=(S.seed*7919+13)%100003;if(S.mode!=='smi'){S.mode='smi';pressMode('smi');}update();});
+  function preset(o){S.mode=o.mode||'smi';pressMode(S.mode);set.K(o.K);set.dl(o.dl);S.tin=!!o.tin;tin.checked=S.tin;set.th0(0);
+    setJ[0].on(true);setJ[0].th(o.j0||-34);setJ[0].jnr(40);setJ[1].on(o.two!==false);setJ[1].th(26);setJ[1].jnr(30);update();}
+  $('seg-p').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var p=b.getAttribute('data-p'),N=S.N;
+    if(p==='ok')preset({K:8*N,dl:-21});
+    if(p==='few')preset({K:Math.round(1.25*N),dl:-21});
+    if(p==='load')preset({K:Math.round(1.25*N),dl:10});
+    if(p==='tgt')preset({K:4*N,dl:-21,tin:true});
+    if(p==='main')preset({mode:'ideal',K:4*N,dl:-21,j0:4,two:false});});
+  watchPlots(['p-main','p-eig','p-eb','p-lc'],draw);
+  update();
+})();
+</script>
+</body>
+</html>
