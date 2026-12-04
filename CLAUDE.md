@@ -11,7 +11,8 @@
 
 - `docs/`：完成した HTML（GitHub Pages の公開元）。**手で直さない。** `src/` を直して組み立てる。
 - `src/framework/`：共通の部品。`src/episodes/`：回ごとの計算部分（`cN_core.js`）とステップ定義（`sN_steps.js`）。`src/build/`：組み立てスクリプト。
-- `docs/beam-3d-viewer/`、`bistatic-viewer/`、`dbf-null-viewer/`、`ambiguity-3d-viewer/`、`anbf-viewer/`：番外のツール（ビューア 5 本）。**ここだけは組み立てず、`index.html` を直接置いてある。** 3D の 4 本は three.js r128 を各フォルダに同梱（`three.min.js`）し、CDN と Web フォントは使わない。`anbf-viewer/` は `index.html` だけで動く。目次のカードは `build_index2.py` の中に直接書いてある。
+- `docs/beam-3d-viewer/`、`bistatic-viewer/`、`dbf-null-viewer/`、`ambiguity-3d-viewer/`、`anbf-viewer/`：番外のツール（ビューア 5 本）。`freq-assign-viewer/` も番外（周波数割当方式 比較シミュレータ。下の行）。**ここだけは組み立てず、`index.html` を直接置いてある。** 3D の 4 本は three.js r128 を各フォルダに同梱（`three.min.js`）し、CDN と Web フォントは使わない。`anbf-viewer/` は `index.html` だけで動く。目次のカードは `build_index2.py` の中に直接書いてある。
+- `docs/freq-assign-viewer/`：番外の「周波数割当方式 比較シミュレータ」。これも組み立てず、`index.html` を直接直す（`index.html` だけで動く）。計算は `<script id="fa-model">`、根拠台帳の正本は `<script id="fa-ledger">`。**台帳を直したら `node tests/harness/tfa.js --write-readme` で同じフォルダの `README.md` の対応表を書き出し直す。** 出典の位置は、本文を確かめたものだけに書く。指示書は `task/周波数割当シミュレーター_プロンプト.md`。
 - `src/generated/`、`tests/_shots/`：途中で作るファイル（git に入れない）。
 - `tests/`：ブラウザの自動操作テスト。`reports/`：作成報告。
 - `task/`：作業の指示書（どんな指示で作ったかの記録）。
@@ -37,6 +38,7 @@ python src/build/build_glossary.py                        # 用語集のペー�
 python tests/jlint.py <ファイル名> ...                     # 文章の検査（STYLE.md。先に dump.py。--all で全回。合格は 0 件）
 python tests/numdiff.py <ファイル名> ...                   # 書き直す前（tests/baseline/）と、数値が変わっていないことの検査
 python tests/gtest.py                                     # 用語のリンク、その場の説明、用語集のページのテスト（3 通りの画面）
+node tests/harness/tfa.js && python tests/fatest.py       # 番外の周波数割当方式 比較シミュレータ（計算と根拠台帳 24 件、ブラウザ 3 通りの画面）
 ```
 
 テストには Playwright が要る（`pip install playwright`、`playwright install chromium`）。手元の Chrome を使うなら環境変数 `CHROME` に場所を入れる。合格の形は `missions N / N … errors [] | external [] | problem steps []`。

@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>周波数割当方式 比較シミュレータ（4 面・20 チャネル）</title>
+<style>
+:root{
+  --bg:#f3f5f7;--panel:#ffffff;--ink:#16202b;--ink-2:#55616e;--line:#cfd6de;--line-2:#8794a2;
+  --accent:#1f5fbf;--accent-ink:#ffffff;--wish:#1f5fbf;
+  --jam:#c62f2f;--jam-bg:#fbe3e1;--held:#b06a00;--out:#e4e8ed;--out-2:#cdd4dc;
+  --ok-bg:#e2f1ea;--ok-ink:#17613f;--warn-bg:#fdecd2;--warn-ink:#8a4a00;--note-bg:#eef2f7;
+  --tx:#1f5fbf;--rx:#2e8b62;
+  --font-body:"Hiragino Sans","Yu Gothic UI","Meiryo","Noto Sans JP",system-ui,sans-serif;
+  --font-num:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#9aa8b6;--line:#2f3b48;--line-2:#6c7a89;
+    --accent:#79aef5;--accent-ink:#0c1520;--wish:#79aef5;
+    --jam:#ff8078;--jam-bg:#4a2422;--held:#f0b04c;--out:#232d38;--out-2:#33404d;
+    --ok-bg:#173a2b;--ok-ink:#8fdcb4;--warn-bg:#4a3413;--warn-ink:#ffd08a;--note-bg:#1e2934;
+    --tx:#79aef5;--rx:#6fcfa3;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#10161d;--panel:#18212b;--ink:#e6ecf2;--ink-2:#9aa8b6;--line:#2f3b48;--line-2:#6c7a89;
+  --accent:#79aef5;--accent-ink:#0c1520;--wish:#79aef5;
+  --jam:#ff8078;--jam-bg:#4a2422;--held:#f0b04c;--out:#232d38;--out-2:#33404d;
+  --ok-bg:#173a2b;--ok-ink:#8fdcb4;--warn-bg:#4a3413;--warn-ink:#ffd08a;--note-bg:#1e2934;
+  --tx:#79aef5;--rx:#6fcfa3;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.7}
+.wrap{max-width:1340px;margin:0 auto;padding:18px 14px 40px;display:flex;flex-direction:column;gap:16px}
+header.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-start;justify-content:space-between}
+header.top h1{font-size:21px;font-weight:600;margin:0}
+header.top p{margin:4px 0 0;color:var(--ink-2);font-size:13.5px;max-width:78ch}
+.topbtn{display:flex;gap:8px;flex-wrap:wrap}
+h2{font-size:17px;font-weight:600;margin:0 0 8px}
+h3{font-size:15px;font-weight:600;margin:0}
+h4{font-size:14px;font-weight:600;margin:0}
+p{margin:0 0 8px}
+ul,ol{margin:0 0 8px;padding-left:1.4em}
+a{color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+button,select,.btn{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line-2);border-radius:6px;padding:5px 10px;cursor:pointer;text-decoration:none;display:inline-block}
+select{padding:3px 4px}
+button:hover,.btn:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:600;box-shadow:inset 0 0 0 1px var(--accent)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hosoku{display:inline-block;font-size:11.5px;font-weight:600;padding:0 7px;border-radius:999px;background:var(--warn-bg);color:var(--warn-ink);margin-right:4px;white-space:nowrap}
+.note{background:var(--note-bg);border-radius:8px;padding:8px 12px;font-size:13.5px}
+.small{font-size:13px;color:var(--ink-2)}
+.rl{font-size:12px;white-space:nowrap}
+.pill{display:inline-block;font-size:12.5px;font-weight:600;padding:1px 10px;border-radius:999px;background:var(--ok-bg);color:var(--ok-ink);white-space:nowrap}
+.pill.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.goals li{margin-bottom:2px}
+
+/* 照射要求の表 */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse}
+.req{width:100%;min-width:700px;font-size:13px}
+.req th,.req td{border:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:middle}
+.req th{background:var(--note-bg);font-weight:600}
+.req label{display:inline-flex;align-items:center;gap:3px;margin-right:6px;white-space:nowrap}
+.req .cont{color:var(--ink-2)}
+
+/* 周波数割当図 */
+.slot{display:flex;flex-direction:column;gap:8px}
+.slot-h{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.pair{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media (min-width:1180px){.pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.alloc{border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.alloc-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.grid{border-collapse:separate;border-spacing:0;font-family:var(--font-num)}
+.grid th{font-size:10.5px;font-weight:500;color:var(--ink-2);text-align:center;padding:0 0 2px;width:26px}
+.grid th.fl{width:34px;text-align:left;font-family:var(--font-body);font-size:12px;color:var(--ink);padding-right:4px;white-space:nowrap}
+.grid td{padding:0}
+.grid td.g5{padding-left:5px}
+.c{position:relative;width:26px;height:28px;padding:0;border:1px solid var(--line-2);border-radius:3px;background:var(--panel);font-size:15px;line-height:1;display:block;color:var(--wish);font-family:var(--font-body)}
+.c.out{border-color:var(--out-2);border-style:dashed;background:repeating-linear-gradient(45deg,var(--out) 0 4px,var(--out-2) 4px 5px)}
+.c.jam{background:repeating-linear-gradient(-45deg,var(--jam-bg) 0 5px,transparent 5px 7px),var(--jam-bg);border-color:var(--jam)}
+.c.out.jam{background:repeating-linear-gradient(-45deg,var(--jam-bg) 0 5px,var(--out-2) 5px 7px)}
+.c.asg{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.c.asg.jam{box-shadow:inset 0 0 0 3px var(--jam);border-color:var(--jam)}
+.c .x,.c .o,.c .d{position:absolute;font-size:9px;line-height:1;font-weight:700}
+.c .x{top:1px;right:2px;color:var(--jam)}
+.c.asg .x{color:var(--accent-ink)}
+.c .o{bottom:1px;left:1px;color:var(--held)}
+.c .d{bottom:1px;right:2px}
+.sum{width:100%;font-size:12.5px}
+.sum th,.sum td{border-top:1px solid var(--line);padding:3px 6px 3px 0;text-align:left;vertical-align:top}
+.sum th{font-weight:600;color:var(--ink-2);border-top:none;white-space:nowrap}
+.sum td.n{font-family:var(--font-num);white-space:nowrap}
+.ju{display:inline-block;font-size:11.5px;font-weight:600;padding:0 6px;border-radius:4px;border:1px solid var(--jam);color:var(--jam);margin-left:4px;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;align-items:center}
+.legend span.it{display:inline-flex;align-items:center;gap:5px}
+.legend .c{display:inline-flex;align-items:center;justify-content:center;cursor:default;flex:none}
+
+/* タイミング図 */
+.tsvg{min-width:820px;width:100%;height:auto;display:block}
+.tsvg text{font-family:var(--font-body);fill:var(--ink)}
+.tsvg .dimt{font-size:11px;fill:var(--ink-2);paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.tsvg .ax{stroke:var(--line-2);stroke-width:1}
+.tsvg .sl{stroke:var(--line-2);stroke-width:1;stroke-dasharray:4 3}
+.tsvg .tx{fill:var(--tx)}
+.tsvg .txh{fill:var(--tx);stroke:var(--ink);stroke-width:2}
+.tsvg .rx{fill:none;stroke:var(--rx);stroke-width:2;stroke-dasharray:6 3}
+.tsvg .rxt{fill:var(--rx);font-size:11.5px;font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.tsvg .dim{stroke:var(--ink-2);stroke-width:1}
+.tsvg .txw{font-size:11px;fill:var(--accent-ink);font-weight:600}
+
+/* 根拠台帳 */
+.rules{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+@media (min-width:1000px){.rules{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.rule{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;scroll-margin-top:12px}
+.rule:target,.src:target{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.rule dl{margin:6px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px}
+.rule dt{color:var(--ink-2);white-space:nowrap}
+.rule dd{margin:0;overflow-wrap:anywhere}
+.rule code,.src code{font-family:var(--font-num);font-size:12px}
+.kb{display:inline-block;font-size:11.5px;font-weight:600;padding:0 8px;border-radius:999px;border:1px solid var(--line-2);margin-left:6px;white-space:nowrap}
+.kb.k1{background:var(--ok-bg);color:var(--ok-ink);border-color:transparent}
+.kb.k2{background:var(--note-bg)}
+.kb.k3,.kb.k4{background:var(--warn-bg);color:var(--warn-ink);border-color:transparent}
+.src{border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:8px;scroll-margin-top:12px;overflow-wrap:anywhere}
+.rid{font-family:var(--font-num);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div>
+    <h1>周波数割当方式 比較シミュレータ <small style="font-size:14px;font-weight:400">4 面・20 チャネル</small></h1>
+    <p>4 つのアンテナ面を持つレーダを題材に、周波数チャネルの割当て方を 2 通り並べて比べる表示ツールです。同じ照射要求と同じ妨害条件を両方の方式に与えて、割当ての結果とその理由の違いを確かめます。</p>
+  </div>
+  <div class="topbtn">
+    <a class="btn" href="../00_index.html">← 目次へ</a>
+    <button id="themeBtn" type="button">表示を切り替える（ライト／ダーク）</button>
+  </div>
+</header>
+
+<section class="card" id="intro">
+  <h2>このツールで確かめること</h2>
+  <ul class="goals">
+    <li>面ごとに専用の候補を持つ方式（方式A）は、面どうしの調停が要らないかわりに、各面の選択肢が 5 波に限られます。</li>
+    <li>全面が候補を共有する方式（方式B）は、選択肢が 20 波に広がるかわりに、時間的に重なる面どうしの調停が必要になります。</li>
+    <li>妨害を受けたとき、方式A は影響がその面に閉じますが、逃げ場が少なくなります。方式B は逃げ場が多いかわりに、逃げた先でほかの面と取り合いになることがあります。</li>
+  </ul>
+  <p class="note"><span class="hosoku">補足</span>面の数（4 面）、チャネルの数（20 波）、面ごとの 5 波、同期のしかた、妨害の与え方は、どれも説明のために置いた設計条件です。実在の装置の構成・諸元・運用・性能を表すものではありません。チャネル名 f1～f20 は識別子で、実際の周波数、帯域幅、チャネル間隔、周波数上の並び順は定義していません。どの規則が文献に基づき、どこからが今回の判断かは、各所の「この規則の根拠」から<a href="#ledger">根拠台帳</a>でたどれます。</p>
+</section>
+
+<section class="card" id="terms">
+  <h2>前提と用語</h2>
+  <ul>
+    <li><b>スロット</b>：全 4 面に共通の送受信 1 周期です。1 スロットで、参加する面はそれぞれ送信を 1 回、受信を 1 回行います。<a class="rl" href="#rule-M-02" data-rule="M-02">この規則の根拠</a></li>
+    <li><b>周波数保持区間</b>：1 つの面が同じチャネルを使い続ける、連続したスロットの並びです。長さ 1 がパルス毎の周波数変更に、長さ 2 以上が CPI（コヒーレント処理区間。同一周波数のパルス列）に当たります。<a class="rl" href="#rule-M-05" data-rule="M-05">この規則の根拠</a></li>
+    <li><b>希望チャネル</b>：面のスケジューラが保持区間の開始時に出す要求です。希望は必ず守る条件ではなく、採用できないときは別のチャネルを割り当てます。</li>
+    <li><b>照射要求</b>：スロットごと・面ごとの「参加するか」「新しい保持区間を始めるか」「希望チャネル」「保持区間の長さ」の組です。</li>
+    <li><b>妨害条件</b>：スロットごと・面ごとの、妨害を受けているチャネルの集合です。同じチャネルでも、妨害を受けるかどうかは面によって異なります。妨害は「あり／なし」の二値で与え、レーダは送信の前にその有無を知っているものとします。<a class="rl" href="#rule-J-01" data-rule="J-01">この規則の根拠</a></li>
+  </ul>
+  <p class="small">4 面は共通のタイミングで同期して動作し、パルス毎に周波数を変える面と、CPI の間は周波数を保持する面が混在するものとします。<a class="rl" href="#rule-M-04" data-rule="M-04">この規則の根拠</a></p>
+</section>
+
+<section class="card" id="schemes">
+  <h2>比べる 2 つの方式</h2>
+  <div class="rules">
+    <div>
+      <h3>方式A「各面専用 5 波・計 20 波」</h3>
+      <ul>
+        <li>候補は、1 面が f1～f5、2 面が f6～f10、3 面が f11～f15、4 面が f16～f20 です。固定するのは候補の集合で、各面は保持区間ごとに自面の候補から 1 波を選びます。<a class="rl" href="#rule-A-01" data-rule="A-01">この規則の根拠</a></li>
+        <li>面ごとの集合に共通のチャネルがないので、面どうしが同じチャネルを使うことは、構成上起こりません。</li>
+        <li>自面の候補がすべて妨害を受けていても、ほかの面の候補は借りません。<a class="rl" href="#rule-A-03" data-rule="A-03">この規則の根拠</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>方式B「4 面共用 20 波」</h3>
+      <ul>
+        <li>規則 1（候補集合の共有）：どの面の候補も、共通の f1～f20 です。<a class="rl" href="#rule-B-01" data-rule="B-01">この規則の根拠</a></li>
+        <li>規則 2（重複の禁止）：保持区間が時間的に重なる面どうしには、互いに異なるチャネルを割り当てます。<a class="rl" href="#rule-B-03" data-rule="B-03">この規則の根拠</a></li>
+        <li>時間的に重ならなければ、同じチャネルを再利用できます。<a class="rl" href="#rule-B-05" data-rule="B-05">この規則の根拠</a></li>
+      </ul>
+      <p class="small">今回は全面が同期しているので、「時間的に重なる」は「同じスロットに参加している」と同じ意味になります。規則と計算は「時間的な重なり」で書いてあります。</p>
+    </div>
+  </div>
+  <h3 style="margin-top:6px">両方式に共通の規則</h3>
+  <ul>
+    <li>保持区間の途中ではチャネルを変更しません。途中で妨害を受けても、そのチャネルで最後まで続けます。<a class="rl" href="#rule-C-01" data-rule="C-01">この規則の根拠</a></li>
+    <li>妨害を受けているチャネルは、候補から外しません。妨害のないチャネルを優先し、妨害のないチャネルが残っていない面は、妨害を受けているチャネルを使います。割当不能という状態は作りません。<a class="rl" href="#rule-J-03" data-rule="J-03">この規則の根拠</a></li>
+  </ul>
+</section>
+
+<section class="card" id="decision">
+  <h2>デモ用の決定規則</h2>
+  <p>表示を再現できるように、割当ての決め方を次のように定めています。これは<b>デモ用の決定規則</b>であり、文献が定めた方法ではありません。スロットを時刻順に処理し、各スロットで方式ごとに独立に決めます。</p>
+  <ol>
+    <li><b>保持の継続</b>：保持区間の途中にある面は、前のスロットと同じチャネルを使います。</li>
+    <li><b>残りの面の一括決定</b>：新しい保持区間を始める面について、選べるチャネルの組合せをすべて調べ、合計コストが最小のものを採用します。<a class="rl" href="#rule-D-01" data-rule="D-01">この規則の根拠</a>
+      <ul>
+        <li>各面が選べるのは、自面の候補のうち、ほかの面が保持中でないチャネルです。時間的に重なる面どうしは、別のチャネルとします。</li>
+        <li>面ごとのコストは、「妨害を受けているチャネルなら 10、そうでなければ 0」と「希望どおりなら 0、そうでなければ 1」の和です。<a class="rl" href="#rule-D-02" data-rule="D-02">この規則の根拠</a></li>
+        <li>合計コストが同点のときは、面ごとのコストを 1 面から順に比べ、先に差が出た面でコストの小さい組合せを採用します。それも同点なら、チャネル番号を 1 面から順に比べ、先に差が出た面で番号の小さい組合せを採用します。<a class="rl" href="#rule-D-04" data-rule="D-04">この規則の根拠</a></li>
+      </ul>
+    </li>
+  </ol>
+  <p>この規則は、妨害を受けているチャネルを使う面の数を最小にし、そのなかで希望どおりの面の数を最大にします。4 面 × 20 チャネルなので、総当たりで解いています。<a class="rl" href="#rule-D-03" data-rule="D-03">この規則の根拠</a></p>
+  <p class="small">面ごとの「理由」は、次の順に当てはめて決めています：保持区間を継続中 → 希望どおり → 面の専用候補外 → 他面が保持中のチャネルと競合 → 希望チャネルが妨害を受けている → 同じスロットで希望が競合（希望したチャネルが、同じく希望したほかの面に割り当てられた）／他面の妨害回避のため譲った（希望したチャネルが、希望していないほかの面に割り当てられた）。<a class="rl" href="#rule-D-06" data-rule="D-06">この規則の根拠</a></p>
+</section>
+
+<section class="card" id="scn">
+  <h2>シナリオと入力</h2>
+  <div class="bar" id="scnBar"></div>
+  <p id="scnDesc" style="margin-top:8px"></p>
+  <p class="note">2 つの方式には、同じ照射要求と同じ妨害条件を与えています。方式A の面が自面の候補にないチャネルを希望するのは、実際の使い方を表したものではなく、比較のために置いた人工的な入力です。</p>
+  <h3 style="margin:10px 0 6px">照射要求（変更すると、両方式が同時に更新されます）</h3>
+  <div class="scroll" id="reqBox"></div>
+  <p class="small" style="margin-top:6px">妨害条件は、下の周波数割当図のセルを押して切り替えます（どちらの方式の図を押しても、同じ妨害条件が両方式に入ります）。</p>
+</section>
+
+<section class="card" id="allocSec">
+  <h2>周波数割当図</h2>
+  <p class="small">行が面、列がチャネル（f1～f20）です。スロットごとに 1 組を、時刻順に上から並べています。左が方式A、右が方式B です（狭い画面では上下に並びます）。</p>
+  <div class="legend" id="legend"></div>
+  <p class="small" style="margin-top:6px">「空き候補」は、その面の候補のうち、妨害を受けておらず、ほかの面が保持中でもないチャネルの数です。「同一チャネル重複なし」は、同じスロットで 2 つの面が同じチャネル番号を使っていないことだけを表します。隣のチャネルからの漏れなどの物理的な干渉と、妨害下で使用した場合の探知への影響は、このモデルでは評価していません。<a class="rl" href="#rule-X-01" data-rule="X-01">この規則の根拠</a></p>
+  <div id="allocBox" style="display:flex;flex-direction:column;gap:18px;margin-top:10px"></div>
+  <div id="readBox" style="margin-top:14px"></div>
+</section>
+
+<section class="card" id="timing">
+  <h2>送受信タイミング図（説明用の模式例）</h2>
+  <p>周波数の割当てとは別に、4 面の送信と受信の時間関係を示す模式図です。時間の単位はなく、値は説明のために置いたものです。上のシナリオを変えても、この図は変わりません。</p>
+  <ul>
+    <li>各スロットで、全 4 面の送信の終了をそろえ、その直後からスロットの終わりまでを共通の受信窓としています。これは<b>今回の説明用に選んだ同期方式</b>であり、文献が多面のレーダに求めている方式ではありません。<a class="rl" href="#rule-T-01" data-rule="T-01">この規則の根拠</a></li>
+    <li>パルス幅は面ごと・スロットごとに異なります。送信の終了をそろえるので、送信の開始時刻は面ごとにずれます。同じ面の連続する送信の開始間隔は、パルス幅の変化のぶんだけ、スロット周期からずれます（開始間隔 ＝ スロット周期 ＋ 今回の幅 − 次回の幅）。</li>
+    <li>ある面が保持区間（CPI）の途中にある間は、その面のパルス幅とスロット周期を一定にしています。これも今回の設計条件です。図では 2 面がスロット 1～3 で保持区間にあります（太い枠のパルス）。<a class="rl" href="#rule-T-02" data-rule="T-02">この規則の根拠</a></li>
+  </ul>
+  <div class="scroll" id="timingBox"></div>
+  <p class="small" id="timingNote" style="margin-top:6px"></p>
+</section>
+
+<section class="card" id="scope">
+  <h2>このモデルが評価しない事項</h2>
+  <ul>
+    <li>隣接チャネル干渉、送信スペクトルの広がり、受信選択度</li>
+    <li>面の向きによる結合の違い（隣り合う面と背中合わせの面の区別）</li>
+    <li>面ごとに独立したタイミングでの動作</li>
+    <li>妨害の強さの段階、連続した帯域への妨害、送信に追随する妨害、妨害の検知の遅れ</li>
+    <li>妨害源の方位と、どの面が妨害を受けるかの幾何</li>
+    <li>妨害下で使用した場合の探知性能、ドップラ処理の成否</li>
+  </ul>
+  <p class="small">このため、画面の結果を、実際の装置の干渉の有無や探知性能として読むことはできません。</p>
+</section>
+
+<section class="card" id="ledger">
+  <h2>根拠台帳</h2>
+  <p>規則ごとに、何が出典で、どこからが今回の判断かを記録しています。根拠の区分は「文献が直接支持」「文献からの類推」「今回の設計条件」「表示・デモ用の仮定」の 4 つです。文献が直接支持していない 3 つの区分は、この教材の「補足」に当たります。ページや節は、本文を確認できたものだけに書いてあります。</p>
+  <h3 style="margin:10px 0 6px">規則</h3>
+  <div class="rules" id="ruleBox"></div>
+  <h3 style="margin:14px 0 6px">出典</h3>
+  <div id="srcBox"></div>
+  <p class="small">自動テストで確かめられるのは、規則 ID・出典 ID・実装箇所・テスト名の参照が食い違っていないことまでです。出典の本文が主張を裏づけているかどうかは、人が読んで確かめた結果を、出典ごとの「確認の記録」と、規則ごとの「裏づけの確認」に書いてあります。</p>
+</section>
+
+</div>
+
+<script id="fa-model">
+/* 計算部分（画面に依存しない。tests/harness/tfa.js が、この <script> を取り出して Node.js で動かす） */
+var FA = (function () {
+  'use strict';
+  var NF = 4, NC = 20;
+  var COST_JAM = 10, COST_MISS = 1;
+  var SCHEMES = {
+    A: {id: 'A', name: '方式A', title: '各面専用 5 波・計 20 波'},
+    B: {id: 'B', name: '方式B', title: '4 面共用 20 波'}
+  };
+  var REASON = {
+    OK: '希望どおり',
+    OUT: '面の専用候補外',
+    JAM: '希望チャネルが妨害を受けている',
+    CONFLICT: '同じスロットで希望が競合',
+    YIELD: '他面の妨害回避のため譲った',
+    HELD: '他面が保持中のチャネルと競合',
+    HOLD: '保持区間を継続中'
+  };
+  var MARK_JAM_USE = '妨害下で使用';
+  var NO_DUP = '同一チャネル重複なし', DUP = '同一チャネル重複あり';
+
+  function range(a, b) { var r = []; for (var i = a; i <= b; i++) r.push(i); return r; }
+
+  /* 候補集合：方式A は面ごとに専用の 5 波、方式B は全面で共通の 20 波（face は 1〜4） */
+  function candidates(scheme, face) {
+    if (scheme === 'A') return range((face - 1) * 5 + 1, face * 5);
+    return range(1, NC);
+  }
+  /* スロット s（0 から数える）から len スロットぶんの時間区間。今回は全面同期なので、どの面も同じ区間 */
+  function slotInterval(s, len) { return {t0: s, t1: s + (len || 1)}; }
+  /* 2 つの時間区間が重なるか */
+  function overlapsInTime(a, b) { return a.t0 < b.t1 && b.t0 < a.t1; }
+  /* 重複の禁止：時間的に重なる面どうしは、別のチャネルにする */
+  function mustDiffer(a, b) { return overlapsInTime(a, b); }
+
+  function faceCost(ch, wish, jam) {
+    return (jam.indexOf(ch) >= 0 ? COST_JAM : 0) + (ch === wish ? 0 : COST_MISS);
+  }
+  function better(a, b) {
+    var i;
+    if (a.total !== b.total) return a.total < b.total;
+    for (i = 0; i < a.costs.length; i++) if (a.costs[i] !== b.costs[i]) return a.costs[i] < b.costs[i];
+    for (i = 0; i < a.chs.length; i++) if (a.chs[i] !== b.chs[i]) return a.chs[i] < b.chs[i];
+    return false;
+  }
+  /* 新しい保持区間を始める面の一括決定（総当たり）。st は面の番号順：[{face, wish, options, jam, iv}] */
+  function solveStarters(st) {
+    var n = st.length, best = null, chs = [], costs = [];
+    function rec(i, total) {
+      if (best && total > best.total) return;
+      if (i === n) {
+        var cand = {total: total, costs: costs.slice(), chs: chs.slice()};
+        if (!best || better(cand, best)) best = cand;
+        return;
+      }
+      var o = st[i].options;
+      for (var k = 0; k < o.length; k++) {
+        var c = o[k], clash = false;
+        for (var j = 0; j < i; j++) if (chs[j] === c && mustDiffer(st[i].iv, st[j].iv)) { clash = true; break; }
+        if (clash) continue;
+        chs[i] = c; costs[i] = faceCost(c, st[i].wish, st[i].jam);
+        rec(i + 1, total + costs[i]);
+      }
+      chs.length = i; costs.length = i;
+    }
+    rec(0, 0);
+    return best;
+  }
+  function reasonOf(me, st, sol) {
+    if (me.ch === me.wish) return 'OK';
+    if (me.cands.indexOf(me.wish) < 0) return 'OUT';
+    if (me.heldByOthers.indexOf(me.wish) >= 0) return 'HELD';
+    if (me.jam.indexOf(me.wish) >= 0) return 'JAM';
+    for (var i = 0; i < st.length; i++) {
+      if (st[i].face !== me.face && sol.chs[i] === me.wish) return st[i].wish === me.wish ? 'CONFLICT' : 'YIELD';
+    }
+    return 'UNKNOWN';
+  }
+  /* シナリオを、方式 scheme（'A' か 'B'）で時刻順に解く。戻り値は [スロット][面] の結果 */
+  function resolve(scn, scheme) {
+    var hold = [null, null, null, null], out = [];
+    for (var s = 0; s < scn.slots.length; s++) {
+      var slot = scn.slots[s], row = [], st = [], f, g;
+      for (f = 0; f < NF; f++) {
+        var h = hold[f], req = slot.req[f], jam = (slot.jam[f] || []).slice().sort(function (a, b) { return a - b; });
+        var r = {face: f + 1, state: 'off', wish: null, len: null, pos: null, ch: null, jammed: false, reason: null,
+          cands: candidates(scheme, f + 1), jam: jam, heldByOthers: [], free: null, options: null, more: false};
+        if (h && s < h.start + h.len) {
+          r.state = 'hold'; r.wish = h.wish; r.len = h.len; r.pos = s - h.start + 1; r.ch = h.ch; r.reason = 'HOLD';
+          r.iv = slotInterval(s, h.start + h.len - s);
+        } else {
+          hold[f] = null;
+          if (req && req.on) { r.state = 'start'; r.wish = req.wish; r.len = req.len; r.pos = 1; r.iv = slotInterval(s, req.len); }
+        }
+        row.push(r);
+      }
+      for (f = 0; f < NF; f++) {
+        if (row[f].state === 'off') continue;
+        for (g = 0; g < NF; g++) {
+          if (g !== f && row[g].state === 'hold' && mustDiffer(row[f].iv, row[g].iv)) row[f].heldByOthers.push(row[g].ch);
+        }
+        row[f].heldByOthers.sort(function (a, b) { return a - b; });
+        row[f].free = row[f].cands.filter(function (c) { return row[f].jam.indexOf(c) < 0 && row[f].heldByOthers.indexOf(c) < 0; }).length;
+        if (row[f].state === 'start') {
+          row[f].options = row[f].cands.filter(function (c) { return row[f].heldByOthers.indexOf(c) < 0; });
+          st.push({face: f + 1, wish: row[f].wish, options: row[f].options, jam: row[f].jam, iv: row[f].iv});
+        }
+      }
+      var sol = solveStarters(st);
+      for (var i = 0; i < st.length; i++) {
+        var me = row[st[i].face - 1];
+        me.ch = sol.chs[i]; me.cost = sol.costs[i];
+        hold[me.face - 1] = {ch: me.ch, start: s, len: me.len, wish: me.wish};
+      }
+      for (i = 0; i < st.length; i++) { me = row[st[i].face - 1]; me.reason = reasonOf(me, st, sol); }
+      for (f = 0; f < NF; f++) {
+        if (row[f].state === 'off') continue;
+        row[f].jammed = row[f].jam.indexOf(row[f].ch) >= 0;
+        row[f].more = row[f].pos < row[f].len && s + 1 < scn.slots.length;
+      }
+      out.push(row);
+    }
+    return out;
+  }
+  /* 同じスロットで、時間的に重なる 2 つの面が同じチャネルを使っている組を返す（なければ空） */
+  function duplicates(row) {
+    var d = [];
+    for (var a = 0; a < row.length; a++) for (var b = a + 1; b < row.length; b++) {
+      if (row[a].state !== 'off' && row[b].state !== 'off' && row[a].ch === row[b].ch && mustDiffer(row[a].iv, row[b].iv)) d.push([row[a].face, row[b].face, row[a].ch]);
+    }
+    return d;
+  }
+  function fmtSet(list) {
+    if (!list || !list.length) return 'なし';
+    var a = list.slice().sort(function (x, y) { return x - y; }), out = [], i = 0;
+    while (i < a.length) {
+      var j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+      out.push(j > i ? 'f' + a[i] + '～f' + a[j] : 'f' + a[i]);
+      i = j + 1;
+    }
+    return out.join('、');
+  }
+  function except(list) { return range(1, NC).filter(function (c) { return list.indexOf(c) < 0; }); }
+  function R(wish, len, on) { return {on: on !== false, wish: wish, len: len || 1}; }
+
+  /* 組み込みシナリオ。基本シナリオのスロット 3・4 の希望は、こちらで決めた（保持中の f7 との競合と、保持が終わったあとの再利用が見えるように） */
+  function scenarios() {
+    return [
+      {id: 'basic', name: '基本シナリオ（妨害なし）',
+        desc: '4 スロットです。2 面はスロット 1 から長さ 3 の保持区間（CPI）を始め、ほかの面は毎スロット、長さ 1 の保持区間を始めます。',
+        slots: [
+          {req: [R(3), R(7, 3), R(7), R(18)], jam: [[], [], [], []]},
+          {req: [R(7), R(7), R(3), R(18)], jam: [[], [], [], []]},
+          {req: [R(2), R(7), R(7), R(18)], jam: [[], [], [], []]},
+          {req: [R(7), R(9), R(12), R(18)], jam: [[], [], [], []]}
+        ],
+        read: [
+          'スロット 1・3 面：f7 を希望しています。方式A では f7 が 3 面の候補にないので「面の専用候補外」となり、方式B では同じ f7 を希望した 2 面と重なるので「同じスロットで希望が競合」となります。',
+          'スロット 2・1 面：方式B では、希望した f7 を 2 面が保持しているので、「他面が保持中のチャネルと競合」となります。',
+          'スロット 2・3 面：方式B では、スロット 1 で 1 面が使った f3 を再利用できます。時間的に重ならなければ、同じチャネルを使えるためです。',
+          'スロット 3・3 面：2 面の保持区間が続いているので、方式B では f7 をまだ使えません。',
+          'スロット 4・1 面：2 面の保持区間が終わったので、方式B では 1 面が f7 を使えます。'
+        ]},
+      {id: 'jam', name: '妨害シナリオ',
+        desc: '3 スロットです。全面が毎スロット、長さ 1 の保持区間を始めます。妨害条件は面ごとに与えています。',
+        slots: [
+          {req: [R(1), R(7), R(1), R(18)], jam: [[1], [], [], []]},
+          {req: [R(3), R(7), R(12), R(18)], jam: [range(1, 5), [], [], []]},
+          {req: [R(7), R(9), R(12), R(18)], jam: [except([7, 8]), except([7]), [], []]}
+        ],
+        read: [
+          'スロット 1：1 面は、どちらの方式でも妨害を受けている f1 を避けます。方式B では、1 面で妨害を受けている f1 を 3 面が使えます。妨害は面ごとの条件であることが分かります。',
+          'スロット 2：方式A の 1 面は、専用の 5 波がすべて妨害を受けているので、妨害下で使用するしかありません。方式B の 1 面は、f6 へ逃げられます。',
+          'スロット 3・方式B：2 面が使える妨害のないチャネルは f7 だけです。そこで、1 面が希望した f7 を譲って f8 を使います（1 面の理由は「他面の妨害回避のため譲った」、2 面の理由は「希望チャネルが妨害を受けている」）。面の番号が小さい面を単純に優先すると、1 面が f7 を取り、2 面が妨害下で使用することになる例です。',
+          'スロット 3・方式A：1 面の希望 f7 は「面の専用候補外」で、専用の 5 波はすべて妨害を受けているので、妨害下で使用します。'
+        ]}
+    ];
+  }
+
+  /* 送受信タイミングの模式例（無次元）。返すのは時刻だけで、寸法は timingLabels が時刻から計算する */
+  function timingExample() {
+    var periods = [10, 10, 10, 12], txEndOffset = 4.5;
+    var widths = [[2, 4, 3, 2.5], [3, 3, 3, 2], [4, 2, 2.5, 3], [1.5, 3, 4, 2]];
+    var holdOf = [[0, 1, 2, 3], [0, 0, 0, 1], [0, 1, 2, 3], [0, 1, 2, 3]];
+    var slots = [], pulses = [], t = 0;
+    for (var k = 0; k < periods.length; k++) {
+      var txEnd = t + txEndOffset;
+      slots.push({slot: k + 1, t0: t, t1: t + periods[k], rx: {t0: txEnd, t1: t + periods[k]}});
+      for (var f = 0; f < NF; f++) pulses.push({face: f + 1, slot: k + 1, t0: txEnd - widths[f][k], t1: txEnd, hold: holdOf[f][k]});
+      t += periods[k];
+    }
+    return {slots: slots, pulses: pulses, tEnd: t};
+  }
+  function fmtT(v) { return String(Math.round(v * 100) / 100); }
+  /* 図に書く寸法を、描画に使う開始時刻・終了時刻から計算する */
+  function timingLabels(tm) {
+    var L = [];
+    tm.slots.forEach(function (s) {
+      L.push({kind: 'period', slot: s.slot, t0: s.t0, t1: s.t1, value: s.t1 - s.t0, text: fmtT(s.t1 - s.t0)});
+      L.push({kind: 'rx', slot: s.slot, t0: s.rx.t0, t1: s.rx.t1, value: s.rx.t1 - s.rx.t0, text: fmtT(s.rx.t1 - s.rx.t0)});
+    });
+    tm.pulses.forEach(function (p) {
+      L.push({kind: 'width', face: p.face, slot: p.slot, t0: p.t0, t1: p.t1, value: p.t1 - p.t0, text: fmtT(p.t1 - p.t0)});
+      var nx = tm.pulses.filter(function (q) { return q.face === p.face && q.slot === p.slot + 1; })[0];
+      if (nx) L.push({kind: 'interval', face: p.face, slot: p.slot, t0: p.t0, t1: nx.t0, value: nx.t0 - p.t0, text: fmtT(nx.t0 - p.t0)});
+    });
+    return L;
+  }
+
+  return {NF: NF, NC: NC, COST_JAM: COST_JAM, COST_MISS: COST_MISS, SCHEMES: SCHEMES, REASON: REASON, MARK_JAM_USE: MARK_JAM_USE, NO_DUP: NO_DUP, DUP: DUP,
+    candidates: candidates, slotInterval: slotInterval, overlapsInTime: overlapsInTime, mustDiffer: mustDiffer, faceCost: faceCost,
+    solveStarters: solveStarters, reasonOf: reasonOf, resolve: resolve, duplicates: duplicates, fmtSet: fmtSet, scenarios: scenarios,
+    timingExample: timingExample, timingLabels: timingLabels, fmtT: fmtT};
+})();
+if (typeof module !== 'undefined') module.exports = FA;
+</script>
+
+<script id="fa-ledger">
+/* 根拠台帳（正本）。画面の「この規則の根拠」と、README の対応表（tests/harness/tfa.js --write-readme が書き出す）が、これを参照する */
+var LEDGER = (function () {
+  'use strict';
+  var K1 = '文献が直接支持', K2 = '文献からの類推', K3 = '今回の設計条件', K4 = '表示・デモ用の仮定';
+  var sources = [
+    {id: 'RH24', bib: 'M. I. Skolnik 編, Radar Handbook, 第3版, McGraw-Hill, 2008, 第24章 Electronic Counter-Countermeasures', url: '',
+      status: '本文確認', record: '§24.7（p.24.31）と p.24.39（「Surveillance Radars」の項）を、ページの画像で確認した（2026-12-04）。'},
+    {id: 'RH4', bib: 'M. I. Skolnik 編, Radar Handbook, 第3版, McGraw-Hill, 2008, 第4章 Pulse Doppler Radar', url: '',
+      status: '本文確認', record: '「Timeline Definitions」の項（p.4.9～4.10、図4.7）を、ページの画像で確認した（2026-12-04）。'},
+    {id: 'R1', bib: 'I. Katzela and M. Naghshineh, "Channel assignment schemes for cellular mobile telecommunication systems: a comprehensive survey," IEEE Personal Communications, 1996年6月', url: 'https://ieeexplore.ieee.org/document/511762/',
+      status: '抄録確認', record: '著者所属機関の書誌ページ（https://research.ibm.com/publications/channel-assignment-schemes-for-cellular-mobile-telecommunication-systems-a-comprehensive-survey）で、題・著者・誌名・年月と抄録を確認した。巻号とページは、そのページに記載がなかった。IEEE のページは内容を取得できず、本文は未確認（2026-12-04）。'},
+    {id: 'R2', bib: 'K. I. Aardal, S. P. M. van Hoesel, A. M. C. A. Koster, C. Mannino, A. Sassano, "Models and solution techniques for frequency assignment problems," Annals of Operations Research, 153, 79–129, 2007', url: 'https://doi.org/10.1007/s10479-007-0178-0',
+      status: '本文未確認', record: '出版社のページがログインを求めるため、抄録も本文も読めなかった（2026-12-04）。書誌は依頼の記載のままで、こちらでは確かめていない。この出典に位置は書かず、同じ主題の R2b で確認できた範囲だけを使う。'},
+    {id: 'R2b', bib: 'K. I. Aardal, C. A. J. Hurkens, J. K. Lenstra, S. R. Tiourine, "Algorithms for Frequency Assignment Problems"（CWI の機関リポジトリにある PDF）', url: 'https://ir.cwi.nl/pub/18273/18273B.pdf',
+      status: '本文確認', record: 'PDF の 1～2 ページ目（冒頭の要旨と「Frequency assignment problems」の節）を読んだ。PDF の文字情報から数字が抜けているため、掲載誌の巻号・年・印刷ページ・節番号は読み取れなかった（2026-12-04）。'},
+    {id: 'R3', bib: 'R. L. Hinkle, R. M. Pratt, J. S. Levy, NTIA Report 79-25, "Spectrum Resource Assessment in the 2.7–2.9 GHz Band, Phase II: Radar Signal Processing (Report No. 2)," 1979年8月, Appendix B "IF Filter Transfer Properties"', url: 'https://its.ntia.gov/publications/download/79-25.pdf',
+      status: '本文確認', record: '付録 B の冒頭（INTRODUCTION）を読んだ。PDF の 187 ページ目で、印刷のページ番号は B-1 と読める（次のページが B-2）。使うのは一般的な関係の 1 文だけで、報告が扱う個別の装置の値は使わない（2026-12-04）。'},
+    {id: 'R4', bib: 'H. W. Kuhn, "The Hungarian method for the assignment problem," Naval Research Logistics Quarterly, 2(1–2), 83–97, 1955', url: 'https://doi.org/10.1002/nav.3800020109',
+      status: '抄録確認', record: '出版社のページは取得を拒否された。Crossref の書誌データで、巻・号・ページ・年と抄録を確認した。本文は未確認（2026-12-04）。'},
+    {id: 'R5', bib: '米国特許 5017921, "Radar system and a method for operating a radar system," 1991年5月21日', url: 'https://patents.justia.com/patent/5017921',
+      status: '一部確認', record: '依頼の URL は取得を拒否された。Google Patents（https://patents.google.com/patent/US5017921A/en）で、番号・名称・日付と、説明の前半を読んだ。抄録と請求項の文面は確認できていない（2026-12-04）。補助の出典として挙げるだけで、装置の構成には触れない。'},
+    {id: 'R6', bib: '米国特許 4358766, "Jamming signal reduction system," 1982年11月9日', url: 'https://patentimages.storage.googleapis.com/49/e8/9c/b1b3d8f08b290b/US4358766.pdf',
+      status: '本文確認', record: '依頼の URL の PDF は画像だけで文字を読めなかった。Google Patents（https://patents.google.com/patent/US4358766A/en）で、発明の名称、抄録、請求項 1 を読んだ（2026-12-04）。補助の出典として挙げるだけで、装置の構成には触れない。'},
+    {id: 'R7', bib: 'K. Hussein, M. Mabrouk, B. M. F. Elsor, A. Alieldin, W. M. Saad, "A novel fast time jamming analysis transmission selection technique for radar systems," International Journal of Electrical and Computer Engineering (IJECE), Vol. 11, No. 4, 2021年8月, pp. 3241–3254', url: 'https://core.ac.uk/download/386984864.pdf',
+      status: '抄録確認', record: '依頼の URL は取得を拒否された。掲載誌のページ（https://ijece.iaescore.com/index.php/IJECE/article/view/24291）で、書誌と抄録を確認した。ページの範囲は DOI の文字列から読んだ。抄録は「妨害を受けた帯域を見つけ、妨害のない周波数を選ぶ」と書いており、「電力が最小の周波数を選ぶ」とは書いていない。本文は未確認（2026-12-04）。'}
+  ];
+  function S(id, loc, ok) { return {id: id, loc: loc, verified: ok}; }
+  var rules = [
+    {id: 'M-01', kind: K3, text: '面は 4 つ、チャネルは f1～f20 の 20 波とする。チャネル名は識別子で、実周波数・帯域幅・間隔・並び順は定義しない。',
+      src: [], claim: '（出典なし）', apply: '説明のために置いた数。', notin: '面の数、チャネルの数、周波数の実際の値は、どの出典にもよらない。', impl: ['candidates'], tests: ['候補範囲：方式A は面ごとに 5 波で互いに素、方式B は全面 20 波']},
+    {id: 'M-02', kind: K3, text: '4 面は共通のタイミングで同期して動作する。スロットは全 4 面に共通の送受信 1 周期とする。',
+      src: [], claim: '（出典なし）', apply: '全面同期なので、「時間的に重なる」は「同じスロットに参加している」と同じになる。', notin: '多面のレーダの同期のしかたは、どの出典にもよらない。', impl: ['slotInterval', 'overlapsInTime'], tests: ['時間的な重なりの判定（区間どうし）']},
+    {id: 'M-03', kind: K1, text: '周波数の変え方には、パルス毎に変えるものと、パルスの組ごとに変えるものがあり、後者はドップラ処理と両立する。',
+      src: [S('RH24', '§24.7 Transmitter-Related ECCM、p.24.31', true)], claim: '周波数アジリティは、送信周波数をパルス毎、またはパルスの組（バッチ）ごとに変える能力を指し、組ごとに変える方法はドップラ処理ができる。', apply: '保持区間の長さ 1 と長さ 2 以上の区別の背景として使う。', notin: 'スロット、保持区間という枠組みと、面ごとの混在は書かれていない（M-04、M-05）。', impl: ['resolve'], tests: ['保持区間：途中でチャネルが変わらない（乱数の入力）']},
+    {id: 'M-04', kind: K3, text: 'パルス毎に周波数を変える運用と、CPI の間は周波数を保持する運用が、面ごと・時間ごとに混在する。',
+      src: [], claim: '（出典なし）', apply: '照射要求の「保持区間の長さ」を、面ごと・スロットごとに指定できるようにした。', notin: '混在のさせ方は、どの出典にもよらない。', impl: ['resolve'], tests: ['基本シナリオ：スロット 3・4（こちらで決めた希望）の確認事項']},
+    {id: 'M-05', kind: K1, text: 'CPI（コヒーレント処理区間）は、コヒーレントなパルスの列を指す。CPI をいくつか組にしたものがルック、ルックの組がドウェルで、ドウェルは 1 つのビーム位置に対応する。',
+      src: [S('RH4', '「Timeline Definitions」の項、p.4.9～4.10、図4.7', true)], claim: 'パルスの列を CPI と呼び、同じ PRF の CPI（搬送周波数は異なってよい）をまとめたものをルック、ルックの組をドウェルと呼ぶ。', apply: '長さ 2 以上の保持区間を CPI に当てる。', notin: '「周波数保持区間」という語、スロットで数えること、保持区間の途中でチャネルを変えないこと（C-01）は、今回の設計条件。', impl: ['resolve'], tests: ['保持区間：途中でチャネルが変わらない（乱数の入力）']},
+    {id: 'A-01', kind: K3, text: '方式A：候補は面ごとに専用の 5 波（1 面 f1～f5、2 面 f6～f10、3 面 f11～f15、4 面 f16～f20）。固定するのは候補の集合で、保持区間ごとに自面の候補から 1 波を選ぶ。',
+      src: [], claim: '（出典なし）', apply: '候補が互いに素なので、面どうしの同一チャネルの重複は構成上起こらない。', notin: '面ごとに 5 波という分け方は、どの出典にもよらない。', impl: ['candidates'], tests: ['候補範囲：方式A は面ごとに 5 波で互いに素、方式B は全面 20 波', '候補範囲：割当結果は必ず自面の候補の中（乱数の入力）']},
+    {id: 'A-02', kind: K2, text: '方式A と方式B の対比は、チャネル割当の「固定」と「動的」という分類を、面別専用／共用のモデルに類推したものである。',
+      src: [S('R1', '抄録（本文は未確認）', true)], claim: 'セルラ通信のチャネル割当には、固定・動的・ハイブリッドの方式があり、複雑さと性能の兼ね合いで比べられる。', apply: 'セル（基地局）を面に読み替えて、候補を面に固定する方式と、共有して都度選ぶ方式を並べた。', notin: '出典はセルラ通信の分類で、レーダの面には触れていない。「候補を共有すること」と「動的割当一般」は同じ意味ではない。', impl: ['candidates'], tests: ['候補範囲：方式A は面ごとに 5 波で互いに素、方式B は全面 20 波']},
+    {id: 'A-03', kind: K3, text: '方式A では、自面の候補がすべて妨害を受けていても、ほかの面の候補を借りない。',
+      src: [], claim: '（出典なし）', apply: '妨害の影響が面に閉じることと、逃げ場が 5 波に限られることを見せる。', notin: 'どの出典にもよらない。', impl: ['candidates', 'resolve'], tests: ['妨害シナリオ：期待値・理由・「妨害下で使用」の印（スロット 1～3）', '候補範囲：割当結果は必ず自面の候補の中（乱数の入力）']},
+    {id: 'B-01', kind: K3, text: '方式B の規則 1（候補集合の共有）：どの面の候補も、共通の f1～f20 とする。',
+      src: [], claim: '（出典なし）', apply: '各面の選択肢が 20 波に広がる。', notin: 'どの出典にもよらない。分類の類推は A-02。', impl: ['candidates'], tests: ['候補範囲：方式A は面ごとに 5 波で互いに素、方式B は全面 20 波']},
+    {id: 'B-03', kind: K3, text: '方式B の規則 2（重複の禁止）：保持区間が時間的に重なる面どうしには、互いに異なるチャネルを割り当てる。',
+      src: [], claim: '（出典なし）', apply: '候補集合の共有（B-01）とは別の規則として実装し、表示している。', notin: 'どの出典にもよらない。一般のモデルとの対応は B-04。', impl: ['mustDiffer', 'solveStarters', 'duplicates'], tests: ['重複の禁止：時間的に重なる面どうしは別チャネル（乱数の入力）', '保持中のチャネルを、ほかの面に割り当てない（乱数の入力）']},
+    {id: 'B-04', kind: K2, text: '方式B は、「割当ての対象」「対象ごとの候補集合」「対象の組にかかる制約」で周波数割当を表す一般のモデルに対応する。',
+      src: [S('R2b', '冒頭の「Frequency assignment problems」の節（PDF の 1 ページ目）', true), S('R2', '本文未確認（位置は書かない）', false)], claim: '無線リンクの集合があり、各リンクに、リンクごとに与えられた定義域から周波数を 1 つ割り当て、リンクの組には周波数の差についての制約がかかる。', apply: '対象を「面の保持区間」、候補集合を f1～f20、組の制約を「時間的に重なる組は別チャネル」と読み替えた。', notin: '出典の制約は周波数の差（距離）についてのもので、時間的な重なりで制約の有無を決めることは書かれていない。レーダの面にも触れていない。', impl: ['candidates', 'mustDiffer', 'solveStarters'], tests: ['重複の禁止：時間的に重なる面どうしは別チャネル（乱数の入力）']},
+    {id: 'B-05', kind: K3, text: '時間的に重ならない保持区間どうしは、同じチャネルを再利用できる。',
+      src: [], claim: '（出典なし）', apply: '保持区間が終わった次のスロットから、そのチャネルをほかの面が使える。', notin: '確認できた出典（R2b の 1～2 ページ目）に、時間で再利用する記述は見つからなかった。', impl: ['overlapsInTime', 'mustDiffer'], tests: ['再利用：時間的に重ならなければ同じチャネルを使える', '時間的な重なりの判定（区間どうし）']},
+    {id: 'C-01', kind: K3, text: '保持区間の途中ではチャネルを変更しない。途中で妨害を受けても、そのチャネルで最後まで続ける。',
+      src: [], claim: '（出典なし）', apply: '保持の継続を、各スロットの最初に決める。継続中に妨害を受けたら「妨害下で使用」の印を付ける。', notin: 'どの出典にもよらない（CPI の定義は M-05）。', impl: ['resolve'], tests: ['保持区間：途中でチャネルが変わらない（乱数の入力）', '保持区間：途中で妨害を受けても変わらず、印が付く']},
+    {id: 'J-01', kind: K3, text: '妨害は「スロット・面・チャネル」ごとの二値（あり／なし）で与える。レーダは送信の前に、妨害の有無を知っているものとする。',
+      src: [], claim: '（出典なし）', apply: '同じチャネルでも、妨害を受けるかどうかは面によって異なる。', notin: '妨害の強さ、検知のしかた、検知の遅れは扱わない。', impl: ['resolve', 'faceCost'], tests: ['妨害シナリオ：期待値・理由・「妨害下で使用」の印（スロット 1～3）']},
+    {id: 'J-02', kind: K1, text: '妨害の最も少ない周波数を選んで送信する、という考え方がある。',
+      src: [S('RH24', 'p.24.39（「Surveillance Radars」の項）', true), S('R6', '抄録、請求項 1', true), S('R5', '説明の前半（抄録・請求項は未確認）', false), S('R7', '抄録（本文は未確認）', false)], claim: 'レーダの周波数を、スペクトルのうち妨害のエネルギーが最小の部分へ合わせる自動周波数選択（AFS）の装置を持つレーダがある（RH24）。', apply: '「妨害のないチャネルを優先する」ことの出発点とする。', notin: '出典が扱うのは、1 台のレーダの周波数の選択である。複数の面の調停と組み合わせることは今回の設計（J-03、D-02）。R5 は抄録・請求項を確認できていない。R7 の抄録は「妨害のない周波数を選ぶ」で、「最小の電力のものを選ぶ」とは書いていない。', impl: ['faceCost'], tests: ['妨害のないチャネルを選べる面に、妨害を受けているチャネルを割り当てない（別の方法の検算）']},
+    {id: 'J-03', kind: K2, text: '妨害を受けているチャネルは候補から外さない。妨害のないチャネルを優先し、残っていない面は妨害を受けているチャネルを使う。割当不能という状態は作らない。',
+      src: [S('RH24', 'p.24.39（「Surveillance Radars」の項）', true)], claim: '妨害のエネルギーが最小の部分へ周波数を合わせる（J-02 と同じ箇所）。', apply: '出典は妨害の強さを測って最小のものを選ぶ。今回は二値の妨害条件に簡略化し、「一番ましなチャネルを選ぶ」ことを「なければ妨害下で使用する」と表した。', notin: '二値にすること、割当不能を作らないこと、複数の面の間でどの面を妨害下にするかの決め方は、出典にない。', impl: ['faceCost', 'solveStarters'], tests: ['どの入力でも、参加する全部の面にチャネルが割り当たる（乱数の入力）', '妨害のないチャネルを選べる面に、妨害を受けているチャネルを割り当てない（別の方法の検算）']},
+    {id: 'D-01', kind: K2, text: '新しい保持区間を始める面の一括決定は、「対象と資源を一対一に対応させ、合計の評価を最良にする」割当問題の型に当たる。',
+      src: [S('R4', '抄録（本文は未確認）', true)], claim: '割当問題は、人を仕事に割り当てて、得点の合計が最大になる割当てを求める問題である。', apply: '面をチャネルに一対一で対応させ、合計コストを最小にする（最大化を最小化に読み替えた）。', notin: '出典が支持するのは問題の型まで。出典の解法（ハンガリー法）は使わず、総当たりで解く（D-03）。コストの値と同点時の規則は出典にない。', impl: ['solveStarters'], tests: ['決定規則：妨害下の面の数が最小、そのなかで希望どおりの面の数が最大（別の方法の検算）']},
+    {id: 'D-02', kind: K4, text: '面ごとのコストは「妨害を受けているチャネルなら 10、そうでなければ 0」と「希望どおりなら 0、そうでなければ 1」の和。妨害下で使用する面の数を最小にし、次に希望どおりの面の数を最大にする。',
+      src: [], claim: '（出典なし）', apply: '面は 4 つなので、希望外れのコストの合計は 4 以下で、妨害の 10 を超えない。このため、上の優先順位になる。', notin: 'コストの値も優先順位も、デモ用に決めた。', impl: ['faceCost', 'solveStarters'], tests: ['決定規則：妨害下の面の数が最小、そのなかで希望どおりの面の数が最大（別の方法の検算）']},
+    {id: 'D-03', kind: K4, text: '組合せは総当たりで調べる。',
+      src: [], claim: '（出典なし）', apply: '4 面 × 20 チャネルなので、総当たりで足りる。', notin: 'どの出典にもよらない。', impl: ['solveStarters'], tests: ['決定規則：妨害下の面の数が最小、そのなかで希望どおりの面の数が最大（別の方法の検算）']},
+    {id: 'D-04', kind: K4, text: '合計コストが同点のときは、面ごとのコストを 1 面から順に比べ、次にチャネル番号を 1 面から順に比べて、小さいほうを採用する。',
+      src: [], claim: '（出典なし）', apply: '開くたびに同じ結果になるようにするための規則。', notin: '面の番号、チャネルの番号による優先は、デモ用に決めた。', impl: ['solveStarters'], tests: ['同点時の規則：面ごとのコスト、次にチャネル番号', '基本シナリオ：期待値と理由（スロット 1・2）']},
+    {id: 'D-05', kind: K2, text: '希望はソフトな要求とし、希望どおりでない割当てにコストを課す。',
+      src: [S('R2b', '冒頭の「Frequency assignment problems」の節（PDF の 1～2 ページ目）', true)], claim: '一部の制約はソフトで、コストを払えば破ってよい。ソフトな事前割当ての周波数を変えることには、移動コストがかかる。', apply: '事前割当ての周波数を「希望チャネル」に読み替え、希望外れに 1 のコストを課した。', notin: 'コストの値（1）と、妨害のコストとの大小は出典にない（D-02）。', impl: ['faceCost'], tests: ['コスト：妨害 10、希望外れ 1']},
+    {id: 'D-06', kind: K4, text: '理由の表示は、決まった順（継続中 → 希望どおり → 専用候補外 → 他面が保持中 → 希望が妨害を受けている → 競合／譲った）に当てはめて 1 つを選ぶ。',
+      src: [], claim: '（出典なし）', apply: '希望と結果の違いを、面ごとに 1 つの理由で示す。複数が当てはまるときは、先のものを表示する。', notin: '表示のための決まり。', impl: ['reasonOf'], tests: ['理由：どの入力でも 7 つの文言のどれかになる（乱数の入力）', '基本シナリオ：期待値と理由（スロット 1・2）']},
+    {id: 'T-01', kind: K4, text: 'タイミング図では、各スロットで全 4 面の送信の終了をそろえ、その直後から共通の受信窓とする。',
+      src: [], claim: '（出典なし）', apply: '今回の説明用に選んだ同期方式。寸法は無次元で、ラベルは描画に使う時刻から計算する。', notin: 'どの出典も、多面のレーダにこの方式を求めてはいない。', impl: ['timingExample', 'timingLabels'], tests: ['タイミング図：各スロットで全 4 面の送信終了が一致し、受信窓がその直後から始まる', 'タイミング図：表示する寸法が、開始・終了時刻の差と一致する']},
+    {id: 'T-02', kind: K3, text: 'ある面が保持区間（CPI）の途中にある間は、その面のパルス幅とスロット周期を一定にする。',
+      src: [], claim: '（出典なし）', apply: '模式例では、2 面がスロット 1～3 で保持区間にあり、その間の幅と周期が同じ。', notin: 'どの出典にもよらない。', impl: ['timingExample'], tests: ['タイミング図：保持区間の途中にある面は、パルス幅とスロット周期が一定']},
+    {id: 'X-01', kind: K1, text: '受信側での干渉の大きさは、チャネル番号が同じかどうかだけでは決まらない。',
+      src: [S('R3', 'Appendix B「IF Filter Transfer Properties」の INTRODUCTION（p. B-1 と読める。PDF の 187 ページ目）', true)], claim: '受信機の中間周波の出力での干渉信号の大きさと波形は、干渉信号の送信スペクトル、受信機の中間周波の選択度、両者の周波数の差で決まる。', apply: 'チャネル番号の重複だけを調べるこのモデルでは、物理的な干渉の有無を断定しない。', notin: 'この出典は、レーダどうしの干渉を扱う報告である。1 台のレーダの面どうしには触れていない。', impl: ['duplicates'], tests: ['表示の文言：評価していない事項を断定する語を使っていない']},
+    {id: 'X-02', kind: K4, text: '同じスロットで同じチャネル番号の重複がないときの表示は「同一チャネル重複なし」とする。妨害を受けているチャネルを使ったときは「妨害下で使用」の印だけを付ける。',
+      src: [], claim: '（出典なし）', apply: '評価していない事項（物理的な干渉、探知への影響）を、評価したように見せない。', notin: '表示のための決まり。', impl: ['duplicates'], tests: ['表示の文言：評価していない事項を断定する語を使っていない', '重複の禁止：時間的に重なる面どうしは別チャネル（乱数の入力）']}
+  ];
+  return {kinds: [K1, K2, K3, K4], sources: sources, rules: rules};
+})();
+if (typeof module !== 'undefined') module.exports = LEDGER;
+</script>
+
+<script id="fa-ui">
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  var SCN = FA.scenarios();
+  var STATE = {id: 'basic', scn: null};
+  function load(id) { STATE.id = id; STATE.scn = JSON.parse(JSON.stringify(FA.scenarios().filter(function (s) { return s.id === id; })[0])); }
+  load('basic');
+  window.STATE = STATE;
+
+  function rlink(id) { return '<a class="rl" href="#rule-' + id + '" data-rule="' + id + '">この規則の根拠</a>'; }
+
+  function renderBar() {
+    var h = SCN.map(function (s) {
+      return '<button type="button" data-scn="' + s.id + '" aria-pressed="' + (s.id === STATE.id) + '">' + esc(s.name) + '</button>';
+    }).join('') + '<button type="button" id="resetBtn">初期状態に戻す</button>';
+    $('scnBar').innerHTML = h;
+    $('scnDesc').textContent = STATE.scn.desc;
+  }
+
+  function renderReq(resA) {
+    var scn = STATE.scn, h = '<table class="req"><thead><tr><th>スロット</th>';
+    for (var f = 1; f <= FA.NF; f++) h += '<th>' + f + ' 面</th>';
+    h += '</tr></thead><tbody>';
+    scn.slots.forEach(function (slot, s) {
+      h += '<tr><th>' + (s + 1) + '</th>';
+      for (var f = 0; f < FA.NF; f++) {
+        var r = resA[s][f], q = slot.req[f], id = 'q' + s + '_' + f;
+        if (r.state === 'hold') {
+          h += '<td class="cont" data-cont="1">（継続：f' + r.wish + ' を希望した保持区間の ' + r.pos + '／' + r.len + '）</td>';
+          continue;
+        }
+        h += '<td><label><input type="checkbox" id="' + id + '_on" data-s="' + s + '" data-f="' + f + '" data-k="on"' + (q.on ? ' checked' : '') + '>参加</label>';
+        h += '<label>希望 <select id="' + id + '_wish" data-s="' + s + '" data-f="' + f + '" data-k="wish"' + (q.on ? '' : ' disabled') + '>';
+        for (var c = 1; c <= FA.NC; c++) h += '<option value="' + c + '"' + (c === q.wish ? ' selected' : '') + '>f' + c + '</option>';
+        h += '</select></label><label>長さ <select id="' + id + '_len" data-s="' + s + '" data-f="' + f + '" data-k="len"' + (q.on ? '' : ' disabled') + '>';
+        for (var n = 1; n <= 4; n++) h += '<option value="' + n + '"' + (n === q.len ? ' selected' : '') + '>' + n + '</option>';
+        h += '</select></label></td>';
+      }
+      h += '</tr>';
+    });
+    $('reqBox').innerHTML = h + '</tbody></table>';
+  }
+
+  function cellHtml(s, r, c, extra) {
+    var inC = r.cands.indexOf(c) >= 0, jam = r.jam.indexOf(c) >= 0, on = r.state !== 'off';
+    var asg = on && r.ch === c, wish = on && r.wish === c, held = on && inC && r.heldByOthers.indexOf(c) >= 0;
+    var cls = 'c ' + (inC ? 'in' : 'out') + (jam ? ' jam' : '') + (asg ? ' asg' : '') + (wish ? ' wish' : '') + (held ? ' heldo' : '');
+    var mark = asg ? (r.state === 'hold' ? '◆' : (wish ? '◎' : '●')) : (wish ? '○' : '');
+    var lab = 'スロット ' + (s + 1) + '、' + r.face + ' 面、f' + c + '：' + (inC ? '候補内' : '候補外') + (wish ? '、希望' : '') + (asg ? (r.state === 'hold' ? '、割当（保持区間を継続中）' : '、割当') : '') + (held ? '、他面が保持中' : '') + (jam ? '、妨害を受けている' : '') + '。押すと妨害のあり／なしを切り替えます';
+    return '<button type="button" class="' + cls + '" data-s="' + s + '" data-face="' + r.face + '" data-ch="' + c + '" title="' + lab + '" aria-label="' + lab + '"' + (extra || '') + '>' + mark +
+      (jam ? '<span class="x">×</span>' : '') + (held ? '<span class="o">▲</span>' : '') + (asg && r.more ? '<span class="d">↓</span>' : '') + '</button>';
+  }
+
+  function allocHtml(scheme, s, row) {
+    var sc = FA.SCHEMES[scheme], dup = FA.duplicates(row), c, f;
+    var h = '<div class="alloc" data-scheme="' + scheme + '" data-slot="' + (s + 1) + '"><div class="alloc-h"><h4>' + sc.name + '（' + sc.title + '）</h4>' +
+      '<span class="pill' + (dup.length ? ' warn' : '') + ' dup">' + (dup.length ? FA.DUP : FA.NO_DUP) + '</span>' + rlink('X-02') + '</div>';
+    h += '<div class="scroll"><table class="grid"><thead><tr><th class="fl">f</th>';
+    for (c = 1; c <= FA.NC; c++) h += '<th' + (c > 1 && c % 5 === 1 ? ' class="g5"' : '') + '>' + c + '</th>';
+    h += '</tr></thead><tbody>';
+    for (f = 0; f < FA.NF; f++) {
+      h += '<tr><th class="fl">' + (f + 1) + ' 面</th>';
+      for (c = 1; c <= FA.NC; c++) h += '<td' + (c > 1 && c % 5 === 1 ? ' class="g5"' : '') + '>' + cellHtml(s, row[f], c) + '</td>';
+      h += '</tr>';
+    }
+    h += '</tbody></table></div>';
+    h += '<table class="sum"><thead><tr><th>面</th><th>希望</th><th>候補集合</th><th>割当結果</th><th>理由</th><th>空き候補</th></tr></thead><tbody>';
+    for (f = 0; f < FA.NF; f++) {
+      var r = row[f];
+      h += '<tr data-face="' + (f + 1) + '" data-state="' + r.state + '"><td>' + (f + 1) + ' 面</td>';
+      if (r.state === 'off') { h += '<td class="n">—</td><td class="n">' + FA.fmtSet(r.cands) + '</td><td class="n res">—</td><td class="why">このスロットには参加しない</td><td class="n free">—</td></tr>'; continue; }
+      h += '<td class="n wishv">f' + r.wish + (r.len > 1 ? '（長さ ' + r.len + ' の ' + r.pos + ' 番目）' : '') + '</td><td class="n">' + FA.fmtSet(r.cands) + '</td>' +
+        '<td class="n"><b class="res">f' + r.ch + '</b>' + (r.jammed ? '<span class="ju">' + FA.MARK_JAM_USE + '</span>' : '') + '</td>' +
+        '<td class="why">' + (FA.REASON[r.reason] || '（未分類）') + '</td><td class="n free">' + r.free + '</td></tr>';
+    }
+    return h + '</tbody></table></div>';
+  }
+
+  function renderAlloc(resA, resB) {
+    var scn = STATE.scn, h = '';
+    scn.slots.forEach(function (slot, s) {
+      var jl = [];
+      for (var f = 0; f < FA.NF; f++) if (slot.jam[f].length) jl.push((f + 1) + ' 面で ' + FA.fmtSet(slot.jam[f]));
+      h += '<section class="slot" data-slot="' + (s + 1) + '"><div class="slot-h"><h3>スロット ' + (s + 1) + '</h3><span class="small jamline">妨害条件：' + (jl.length ? jl.join('／') : 'なし') + '</span></div>' +
+        '<div class="pair">' + allocHtml('A', s, resA[s]) + allocHtml('B', s, resB[s]) + '</div></section>';
+    });
+    $('allocBox').innerHTML = h;
+    var orig = FA.scenarios().filter(function (x) { return x.id === STATE.id; })[0];
+    var same = JSON.stringify(orig.slots) === JSON.stringify(scn.slots);
+    $('readBox').innerHTML = '<h3 style="margin-bottom:6px">このシナリオの読み方' + (same ? '' : '（初期状態についての説明です。入力を変えたので、いまの図とは合わないことがあります）') + '</h3><ul>' +
+      orig.read.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>';
+  }
+
+  function renderLegend() {
+    function b(cls, mark, extra) { return '<span class="c ' + cls + '" aria-hidden="true">' + mark + (extra || '') + '</span>'; }
+    var it = [
+      [b('out', ''), '候補外（斜線の地、破線の枠）'],
+      [b('in', ''), '候補内（地は無地、実線の枠）'],
+      [b('in wish', '○'), '希望（割当てられなかった）'],
+      [b('in asg', '◎'), '希望どおりに割当'],
+      [b('in asg', '●'), '希望とは別のチャネルに割当'],
+      [b('in asg', '◆', '<span class="d">↓</span>'), '保持区間を継続中の割当（↓ は次のスロットへ続く印）'],
+      [b('in heldo', '', '<span class="o">▲</span>'), '他面が保持中'],
+      [b('in jam', '', '<span class="x">×</span>'), '妨害を受けている（× と斜線）'],
+      [b('in asg jam', '●', '<span class="x">×</span>'), '妨害下で使用（塗りつぶしに × と内側の枠）']
+    ];
+    $('legend').innerHTML = it.map(function (x) { return '<span class="it">' + x[0] + x[1] + '</span>'; }).join('') + ' ' + rlink('D-06');
+  }
+
+  function renderTiming() {
+    var tm = FA.timingExample(), L = FA.timingLabels(tm);
+    var X0 = 70, SX = 19, rowH = 58, top = 44, W = X0 + tm.tEnd * SX + 24, H = top + rowH * FA.NF + 30;
+    function x(t) { return X0 + t * SX; }
+    function dim(x1, x2, y, text, cls, attrs) {
+      return '<g class="dimg" ' + attrs + '><line class="dim" x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '"/><line class="dim" x1="' + x1 + '" y1="' + (y - 4) + '" x2="' + x1 + '" y2="' + (y + 4) + '"/><line class="dim" x1="' + x2 + '" y1="' + (y - 4) + '" x2="' + x2 + '" y2="' + (y + 4) + '"/>' +
+        '<text class="' + cls + '" x="' + ((x1 + x2) / 2) + '" y="' + (y - 4) + '" text-anchor="middle">' + text + '</text></g>';
+    }
+    var h = '<svg class="tsvg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="4 面の送信パルスと共通の受信窓の時間関係を示す模式図">';
+    L.forEach(function (l) {
+      var a = 'data-kind="' + l.kind + '" data-t0="' + l.t0 + '" data-t1="' + l.t1 + '" data-text="' + l.text + '"' + (l.face ? ' data-face="' + l.face + '"' : '') + ' data-slot="' + l.slot + '"';
+      if (l.kind === 'period') h += dim(x(l.t0), x(l.t1), 16, 'スロット ' + l.slot + '：周期 ' + l.text, 'dimt', a);
+      if (l.kind === 'rx') h += '<g class="dimg" ' + a + '><rect class="rx" x="' + x(l.t0) + '" y="' + (top - 6) + '" width="' + (x(l.t1) - x(l.t0)) + '" height="' + (rowH * FA.NF - 2) + '" rx="4"/><text class="rxt" x="' + ((x(l.t0) + x(l.t1)) / 2) + '" y="' + (top + 8) + '" text-anchor="middle">共通の受信窓 ' + l.text + '</text></g>';
+    });
+    tm.slots.forEach(function (s) { h += '<line class="sl" x1="' + x(s.t0) + '" y1="24" x2="' + x(s.t0) + '" y2="' + (H - 8) + '"/>'; });
+    h += '<line class="sl" x1="' + x(tm.tEnd) + '" y1="24" x2="' + x(tm.tEnd) + '" y2="' + (H - 8) + '"/>';
+    for (var f = 1; f <= FA.NF; f++) {
+      var yb = top + rowH * (f - 1) + 34;
+      h += '<text x="8" y="' + (yb - 4) + '" font-size="13">' + f + ' 面</text><line class="ax" x1="' + X0 + '" y1="' + yb + '" x2="' + x(tm.tEnd) + '" y2="' + yb + '"/>';
+    }
+    tm.pulses.forEach(function (p) {
+      var yb = top + rowH * (p.face - 1) + 34, mid = tm.pulses.some(function (q) { return q.face === p.face && q.hold === p.hold && q.slot !== p.slot; });
+      h += '<rect class="' + (mid ? 'txh' : 'tx') + ' pulse" data-face="' + p.face + '" data-slot="' + p.slot + '" data-t0="' + p.t0 + '" data-t1="' + p.t1 + '" x="' + x(p.t0) + '" y="' + (yb - 18) + '" width="' + (x(p.t1) - x(p.t0)) + '" height="18"/>';
+    });
+    L.forEach(function (l) {
+      var yb = top + rowH * ((l.face || 1) - 1) + 34;
+      var a = 'data-kind="' + l.kind + '" data-t0="' + l.t0 + '" data-t1="' + l.t1 + '" data-text="' + l.text + '" data-face="' + l.face + '" data-slot="' + l.slot + '"';
+      if (l.kind === 'width') h += '<g class="dimg" ' + a + '><text class="txw" x="' + ((x(l.t0) + x(l.t1)) / 2) + '" y="' + (yb - 5) + '" text-anchor="middle">' + l.text + '</text></g>';
+      if (l.kind === 'interval') h += dim(x(l.t0), x(l.t1), yb + 17, '開始間隔 ' + l.text, 'dimt', a);
+    });
+    h += '</svg>';
+    $('timingBox').innerHTML = h;
+    $('timingNote').textContent = '塗りつぶした帯が送信パルスで、中の数字がパルス幅です。破線の枠が共通の受信窓、縦の破線がスロットの境目です。寸法の数字は、どれも描画に使った開始時刻と終了時刻の差から計算しています（無次元）。';
+  }
+
+  function renderLedger() {
+    var kcls = {}; LEDGER.kinds.forEach(function (k, i) { kcls[k] = 'k' + (i + 1); });
+    $('ruleBox').innerHTML = LEDGER.rules.map(function (r) {
+      var src = r.src.length ? r.src.map(function (s) {
+        var so = LEDGER.sources.filter(function (x) { return x.id === s.id; })[0];
+        return '<a href="#src-' + s.id + '" data-src="' + s.id + '">' + s.id + '</a>（' + esc(s.loc) + '。出典の確認：' + (so ? so.status : '?') + '、裏づけの確認：' + (s.verified ? '読んで確かめた' : '確かめられていない') + '）';
+      }).join('<br>') : 'なし';
+      return '<article class="rule" id="rule-' + r.id + '"><div><span class="rid">' + r.id + '</span><span class="kb ' + kcls[r.kind] + '">' + r.kind + '</span>' + (r.kind !== LEDGER.kinds[0] ? '<span class="hosoku" style="margin-left:6px">補足</span>' : '') + '</div>' +
+        '<div style="margin-top:4px">' + esc(r.text) + '</div><dl>' +
+        '<dt>出典と位置</dt><dd>' + src + '</dd>' +
+        '<dt>原典が支持する主張</dt><dd>' + esc(r.claim) + '</dd>' +
+        '<dt>今回の適用</dt><dd>' + esc(r.apply) + '</dd>' +
+        '<dt>原典にない部分</dt><dd>' + esc(r.notin) + '</dd>' +
+        '<dt>実装箇所</dt><dd>' + r.impl.map(function (x) { return '<code>FA.' + x + '</code>'; }).join('、') + '</dd>' +
+        '<dt>テスト名</dt><dd>' + r.tests.map(esc).join('<br>') + '</dd></dl></article>';
+    }).join('');
+    $('srcBox').innerHTML = LEDGER.sources.map(function (s) {
+      return '<div class="src" id="src-' + s.id + '"><span class="rid">' + s.id + '</span><span class="kb">' + s.status + '</span><div>' + esc(s.bib) + '</div>' +
+        (s.url ? '<div>原典の URL：<a href="' + esc(s.url) + '" rel="noopener noreferrer">' + esc(s.url) + '</a></div>' : '<div>原典の URL：なし（書籍）</div>') +
+        '<div>確認の記録：' + esc(s.record) + '</div></div>';
+    }).join('');
+  }
+
+  function render() {
+    var act = document.activeElement, keep = act && act.id ? act.id : null, cellKey = act && act.dataset && act.dataset.ch ? [act.dataset.s, act.dataset.face, act.dataset.ch, act.closest('.alloc') ? act.closest('.alloc').dataset.scheme : ''] : null;
+    var resA = FA.resolve(STATE.scn, 'A'), resB = FA.resolve(STATE.scn, 'B');
+    window.RES = {A: resA, B: resB};
+    renderBar(); renderReq(resA); renderAlloc(resA, resB);
+    if (keep && $(keep)) $(keep).focus();
+    else if (cellKey) { var el = document.querySelector('.alloc[data-scheme="' + cellKey[3] + '"] .c[data-s="' + cellKey[0] + '"][data-face="' + cellKey[1] + '"][data-ch="' + cellKey[2] + '"]'); if (el) el.focus(); }
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('button,a'); if (!t) return;
+    if (t.dataset.scn) { load(t.dataset.scn); render(); return; }
+    if (t.id === 'resetBtn') { load(STATE.id); render(); return; }
+    if (t.id === 'themeBtn') {
+      var cur = document.documentElement.dataset.theme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.dataset.theme = cur === 'dark' ? 'light' : 'dark'; return;
+    }
+    if (t.classList.contains('c') && t.dataset.ch && t.closest('#allocBox')) {
+      var jam = STATE.scn.slots[+t.dataset.s].jam[+t.dataset.face - 1], c = +t.dataset.ch, i = jam.indexOf(c);
+      if (i >= 0) jam.splice(i, 1); else jam.push(c);
+      render(); return;
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!t.dataset || !t.dataset.k) return;
+    var q = STATE.scn.slots[+t.dataset.s].req[+t.dataset.f];
+    if (t.dataset.k === 'on') q.on = t.checked; else q[t.dataset.k] = +t.value;
+    render();
+  });
+
+  renderLegend(); renderTiming(); renderLedger(); render();
+})();
+</script>
+</body>
+</html>
